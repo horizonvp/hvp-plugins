@@ -7,6 +7,23 @@
 
 class UGameflowControllerComponent;
 
+/** One named flow: the states it walks, in order, as a transition queue (blocks allowed). */
+USTRUCT(BlueprintType)
+struct HVPGAMEFLOW_API FGameflowPath
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow")
+	TArray<FString> States;
+
+	/**
+	 * Where a reload lands while this path is active (with bResumeActivePath): the start of this other
+	 * path (a key of Paths), such as a hub menu. Empty: the start of this path again.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow")
+	FString ResetToPath;
+};
+
 /**
  * Level-authored startup configuration for the gameflow — entirely optional.
  *
@@ -18,14 +35,22 @@ class UGameflowControllerComponent;
  *     the map if there is one, otherwise one lazily added to the world settings (see
  *     UGameflowBlueprintLibrary::GetGameflowLevelBinding). Existing entries win unless
  *     bOverrideExistingBindings is set, so hand-authored bindings are never clobbered.
- *  2. Runs InitialStates as a transition queue: the first state is requested, and each
- *     ContinueToNextState from there walks the rest.
+ *  2. Runs its initial flow as a transition queue: the first state is requested, and each
+ *     ContinueToNextState from there walks the rest. The initial flow is the path named by
+ *     InitialPath, or InitialStates when that is empty.
+ *
+ * Paths are separate flows the experience can branch into: a lobby (the initial flow) offers a
+ * choice, and the choice calls StartPath (or UGameflowBlueprintLibrary::StartGameflowPath from
+ * anywhere), which replaces the queue with that path's states. The path started is remembered for
+ * the game instance (UGameflowPathSubsystem), and with bResumeActivePath a reload of the map
+ * starts that path again instead of the initial flow: a reset returns to the start of the chosen
+ * path, not to the lobby. ClearActivePath forgets it.
  *
  * Startup is deferred until the player controller (and therefore the gameflow controller) exists,
  * and every level-binding component in the world is bound to the controller before the first state
  * is requested — otherwise the first state's sublevel would miss its own entry gate.
  *
- * Placing two of these in one map is fine as long as only one carries InitialStates:
+ * Placing two of these in one map is fine as long as only one carries an initial flow:
  * bSkipIfFlowAlreadyStarted keeps a config actor in a streamed-in sublevel from yanking a running
  * flow back to the beginning.
  */
@@ -47,12 +72,36 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow|Levels")
 	bool bOverrideExistingBindings = false;
 
+	// --- Paths ---
+
+	/**
+	 * Named flows, each its own transition queue, keyed case-insensitively. StartPath runs one.
+	 * The only copy of each list: the controller is handed a copy when a path starts.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow|Paths")
+	TMap<FString, FGameflowPath> Paths;
+
+	/**
+	 * When the map loads having already started a path this game instance (StartPath, then a
+	 * reload: the headset-off reset, say), start that path again instead of the initial flow.
+	 * Off: every load starts the initial flow.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow|Paths")
+	bool bResumeActivePath = true;
+
 	// --- Startup sequence ---
 
 	/**
-	 * States to walk through on startup, in order. The first is requested immediately; the rest sit
-	 * in the controller's transition queue for ContinueToNextState. Leave empty to configure
-	 * bindings only.
+	 * The path (a key of Paths) to start on startup: the outermost flow, such as the lobby that
+	 * leads to the others. Takes precedence over InitialStates.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow|Startup")
+	FString InitialPath;
+
+	/**
+	 * States to walk through on startup, in order, when InitialPath is empty. The first is requested
+	 * immediately; the rest sit in the controller's transition queue for ContinueToNextState. Leave
+	 * both empty to configure bindings only.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Gameflow|Startup")
 	TArray<FString> InitialStates;
@@ -85,12 +134,32 @@ public:
 	UGameflowLevelBindingComponent* InstallLevelBindings();
 
 	/**
-	 * Start InitialStates as the controller's transition queue. Returns false only while the gameflow
-	 * controller doesn't exist yet (caller should retry); a skip under bSkipIfFlowAlreadyStarted
-	 * counts as done and returns true.
+	 * Start the initial flow (the resumed path, InitialPath or InitialStates) as the controller's
+	 * transition queue. Returns false only while the gameflow controller doesn't exist yet (caller
+	 * should retry); a skip under bSkipIfFlowAlreadyStarted counts as done and returns true.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Gameflow")
 	bool StartInitialSequence();
+
+	// --- Paths ---
+
+	/**
+	 * Replace the transition queue with a path's states and request its first, recording it as the
+	 * active path. False (with a log) for an unknown or empty path, or before the gameflow
+	 * controller exists.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths")
+	bool StartPath(const FString& PathName);
+
+	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths")
+	bool HasPath(const FString& PathName) const;
+
+	/**
+	 * The startup choice, without a world: the path to start (empty for InitialStates) and its
+	 * queue, trimmed of blank entries. ActivePath is the remembered path, honoured when
+	 * bResumeActivePath is set and it is one of Paths (or its ResetToPath, when that is set).
+	 */
+	void ResolveStartupFlow(const FString& ActivePath, FString& OutPathName, TArray<FString>& OutQueue) const;
 
 	/** The binding component this actor writes to — resolved at BeginPlay, null before that. */
 	UFUNCTION(BlueprintPure, Category = "Gameflow")
@@ -100,6 +169,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	/** States, trimmed, with blank entries dropped (and logged). */
+	TArray<FString> CleanQueue(const TArray<FString>& States, const TCHAR* What) const;
+
 	/** A component on this actor if a subclass added one, else the world's (see FindOrAddLevelBinding). */
 	UGameflowLevelBindingComponent* ResolveBindingComponent();
 

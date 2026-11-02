@@ -8,7 +8,8 @@ class UBlueprint;
  * Each Animation Output's own event dispatcher: On <Output> Changed (Web, New <Output>), a real
  * dispatcher on the Web Blueprint, so it works everywhere dispatchers do - the "+" events in a
  * component's Details panel, Bind Event to / Assign nodes with the red delegate pin, and Call. Plus one
- * for all of them, On Outputs Changed (Web, Changed Outputs), fired once per update.
+ * for all of them, On Outputs Changed (Web, Changed Outputs), fired once per update, and On State Changed
+ * (Web, New State, Previous State) with both states typed as the Web's States enum.
  *
  * Real dispatchers rather than delegates declared in C++ because only they can carry the Web as its own
  * Blueprint class, so a listener can read its outputs without a cast.
@@ -27,4 +28,7 @@ namespace CodeAnimWebEvents
 
 	/** The name the all-outputs dispatcher gets, if free. */
 	inline const FName OutputsChangedEventName(TEXT("OnOutputsChanged"));
+
+	/** The name the state dispatcher gets, if free. */
+	inline const FName StateChangedEventName(TEXT("OnStateChanged"));
 }

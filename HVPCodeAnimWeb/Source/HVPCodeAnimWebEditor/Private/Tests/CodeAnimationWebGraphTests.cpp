@@ -150,6 +150,13 @@ bool FCodeAnimWebEventsTest::RunTest(const FString& Parameters)
 		&& AllParams[1].Key == TEXT("ChangedOutputs") && AllParams[1].Value.PinCategory == UEdGraphSchema_K2::PC_Name
 		&& AllParams[1].Value.IsArray());
 
+	const TArray<TPair<FName, FEdGraphPinType>> StateParams = Params(TEXT("OnStateChanged"));
+	TestTrue(TEXT("On State Changed is (Web as its own class, new and previous state as the States enum)"), StateParams.Num() == 3
+		&& StateParams[0].Key == TEXT("Web") && StateParams[0].Value.PinSubCategoryObject.Get() == BP->GeneratedClass.Get()
+		&& StateParams[1].Key == TEXT("NewState") && StateParams[1].Value.PinCategory == UEdGraphSchema_K2::PC_Byte
+		&& StateParams[1].Value.PinSubCategoryObject.Get() == Fixture.Enum.Get()
+		&& StateParams[2].Key == TEXT("PreviousState") && StateParams[2].Value.PinSubCategoryObject.Get() == Fixture.Enum.Get());
+
 	const TArray<TPair<FName, FEdGraphPinType>> ScaleParams = Params(TEXT("OnScaleChanged"));
 	TestTrue(TEXT("Signature is (Web as its own class, new value typed)"), ScaleParams.Num() == 2
 		&& ScaleParams[0].Key == TEXT("Web") && ScaleParams[0].Value.PinSubCategoryObject.Get() == BP->GeneratedClass.Get()
@@ -175,6 +182,7 @@ bool FCodeAnimWebEventsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Removal reconciled"), CodeAnimWebEvents::Reconcile(BP));
 	TestFalse(TEXT("Dispatcher removed with its output"), Has(TEXT("OnTintChanged")));
 	TestTrue(TEXT("On Outputs Changed stays"), Has(TEXT("OnOutputsChanged")));
+	TestTrue(TEXT("On State Changed stays"), Has(TEXT("OnStateChanged")));
 
 	return Compile(*this, BP);
 }

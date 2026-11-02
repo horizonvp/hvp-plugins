@@ -44,6 +44,28 @@ namespace CodeAnimWebEvents
 		};
 	}
 
+	/**
+	 * On State Changed's signature: the Web as its own class, then the new and previous states typed as
+	 * the Web's States enum (a plain byte while it has none).
+	 */
+	static TArray<TPair<FName, FEdGraphPinType>> StateSignatureFor(const UBlueprint* Blueprint)
+	{
+		FEdGraphPinType WebType;
+		WebType.PinCategory = UEdGraphSchema_K2::PC_Object;
+		WebType.PinSubCategoryObject = Blueprint->GeneratedClass;
+		FEdGraphPinType StateType;
+		StateType.PinCategory = UEdGraphSchema_K2::PC_Byte;
+		if (const UCodeAnimationWeb* Defaults = Cast<UCodeAnimationWeb>(Blueprint->GeneratedClass->GetDefaultObject(false)))
+		{
+			StateType.PinSubCategoryObject = Defaults->StateEnum;
+		}
+		return {
+			{ TEXT("Web"), WebType },
+			{ TEXT("NewState"), StateType },
+			{ TEXT("PreviousState"), StateType },
+		};
+	}
+
 	/** Rewrites a dispatcher's parameters if they are not exactly Params. True if it did. */
 	static bool EnsureSignature(UBlueprint* Blueprint, FName EventName, const TArray<TPair<FName, FEdGraphPinType>>& Params)
 	{
@@ -80,6 +102,36 @@ namespace CodeAnimWebEvents
 			Entry->CreateUserDefinedPin(Param.Key, Param.Value, EGPD_Output, /*bUseUniqueName*/ false);
 		}
 		return true;
+	}
+
+	/**
+	 * Finds or makes the Web-wide dispatcher stamped with Key, then brings its signature in line. True if
+	 * anything changed.
+	 */
+	static bool EnsureWebEvent(UBlueprint* Blueprint, const TMap<FString, FName>& EventByOutput, const TCHAR* Key,
+		FName WantedName, const FText& Tooltip, const FText& Category, const TArray<TPair<FName, FEdGraphPinType>>& Params)
+	{
+		bool bChanged = false;
+		FName EventName;
+		if (const FName* Existing = EventByOutput.Find(Key))
+		{
+			EventName = *Existing;
+		}
+		else
+		{
+			EventName = FBlueprintEditorUtils::FindUniqueKismetName(Blueprint, WantedName.ToString());
+			if (!UBlueprintEditorLibrary::AddEventDispatcher(Blueprint, EventName))
+			{
+				return false;
+			}
+			FBlueprintEditorUtils::SetBlueprintVariableMetaData(Blueprint, EventName, nullptr, CodeAnimWeb::EventMetaKey, Key);
+			FBlueprintEditorUtils::SetBlueprintVariableMetaData(Blueprint, EventName, nullptr, FBlueprintMetadata::MD_Tooltip,
+				Tooltip.ToString());
+			FBlueprintEditorUtils::SetBlueprintVariableCategory(Blueprint, EventName, nullptr,
+				Category, /*bDontRecompile*/ true);
+			bChanged = true;
+		}
+		return EnsureSignature(Blueprint, EventName, Params) || bChanged;
 	}
 }
 
@@ -120,7 +172,7 @@ bool CodeAnimWebEvents::Reconcile(UBlueprint* Blueprint)
 	// Dispatchers whose output is gone or no longer an output.
 	for (const TPair<FString, FName>& Event : EventByOutput)
 	{
-		if (Event.Key == CodeAnimWeb::AllOutputsEventKey)
+		if (Event.Key == CodeAnimWeb::AllOutputsEventKey || Event.Key == CodeAnimWeb::StateChangedEventKey)
 		{
 			continue;
 		}
@@ -171,37 +223,17 @@ bool CodeAnimWebEvents::Reconcile(UBlueprint* Blueprint)
 	}
 
 	// On Outputs Changed: every Web has one, outputs or not, so it can be bound before any are added.
-	{
-		FName EventName;
-		if (const FName* Existing = EventByOutput.Find(CodeAnimWeb::AllOutputsEventKey))
-		{
-			EventName = *Existing;
-		}
-		else
-		{
-			EventName = FBlueprintEditorUtils::FindUniqueKismetName(Blueprint, OutputsChangedEventName.ToString());
-			if (UBlueprintEditorLibrary::AddEventDispatcher(Blueprint, EventName))
-			{
-				FBlueprintEditorUtils::SetBlueprintVariableMetaData(Blueprint, EventName, nullptr, CodeAnimWeb::EventMetaKey,
-					CodeAnimWeb::AllOutputsEventKey);
-				FBlueprintEditorUtils::SetBlueprintVariableMetaData(Blueprint, EventName, nullptr, FBlueprintMetadata::MD_Tooltip,
-					LOCTEXT("AllEventTooltip", "Fired at most once per update, after every output is written, with the Web and the "
-						"names of the outputs that changed. For re-applying the Web as a whole; each output also has its own "
-						"On <Output> Changed. Made by the Web.").ToString());
-				FBlueprintEditorUtils::SetBlueprintVariableCategory(Blueprint, EventName, nullptr,
-					LOCTEXT("EventCategory", "Animation Outputs"), /*bDontRecompile*/ true);
-				bChanged = true;
-			}
-			else
-			{
-				EventName = NAME_None;
-			}
-		}
-		if (!EventName.IsNone())
-		{
-			bChanged |= EnsureSignature(Blueprint, EventName, AllOutputsSignatureFor(Blueprint));
-		}
-	}
+	bChanged |= EnsureWebEvent(Blueprint, EventByOutput, CodeAnimWeb::AllOutputsEventKey, OutputsChangedEventName,
+		LOCTEXT("AllEventTooltip", "Fired at most once per update, after every output is written, with the Web and the "
+			"names of the outputs that changed. For re-applying the Web as a whole; each output also has its own "
+			"On <Output> Changed. Made by the Web."),
+		LOCTEXT("EventCategory", "Animation Outputs"), AllOutputsSignatureFor(Blueprint));
+
+	// On State Changed: the states typed as the Web's States enum, retyped when the enum changes.
+	bChanged |= EnsureWebEvent(Blueprint, EventByOutput, CodeAnimWeb::StateChangedEventKey, StateChangedEventName,
+		LOCTEXT("StateEventTooltip", "Fired by Set State as the Web heads for a new state - when the transition begins, "
+			"not when it arrives - with the Web, the new state and the state it was headed for before. Made by the Web."),
+		LOCTEXT("StateEventCategory", "Web State"), StateSignatureFor(Blueprint));
 
 	if (bChanged)
 	{

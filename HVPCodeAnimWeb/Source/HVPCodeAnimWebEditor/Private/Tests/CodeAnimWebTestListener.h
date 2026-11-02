@@ -25,4 +25,13 @@ public:
 	{
 		OutputChangedCalls.Add(ChangedOutputs);
 	}
+
+	/** (New State, Previous State) of each call received, in order. */
+	TArray<TPair<uint8, uint8>> StateChangedCalls;
+
+	UFUNCTION()
+	void HandleStateChanged(UCodeAnimationWeb* Web, uint8 NewState, uint8 PreviousState)
+	{
+		StateChangedCalls.Emplace(NewState, PreviousState);
+	}
 };

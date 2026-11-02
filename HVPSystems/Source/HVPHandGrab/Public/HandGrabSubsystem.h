@@ -101,6 +101,13 @@ struct FHandGrabbableParams
 	// Let a closed fist (or a controller grip squeeze) take this. Off: pinches only.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hand Grab")
 	bool bAllowFistGrab = true;
+
+	// Reached only from the pinch: the grab point and the two pinching fingertips (thumb, and
+	// index or middle, whichever pinches). The other fingertips and the palm don't reach it. For
+	// small, close-packed things, where a resting fingertip would otherwise claim the neighbour of
+	// what the pinch is closing on.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Hand Grab")
+	bool bPinchReachOnly = false;
 };
 
 UINTERFACE(MinimalAPI, meta=(CannotImplementInterfaceInBlueprint))
@@ -624,8 +631,10 @@ private:
 	// Nearest enabled, unheld grabbable (component or item) within its own GrabRadius (times
 	// ReachScale) of WorldPos; an unset target if none. OutDistance receives its distance.
 	// GateHand: skip what that (closed) hand's gesture does not qualify for (PassesGestureGate).
+	// bPinchProbe: WorldPos is the grab point or a pinching fingertip; false skips registrations
+	// with bPinchReachOnly.
 	FHandGrabTarget FindGrabCandidate(const FVector& WorldPos, float ReachScale, float& OutDistance,
-		const FHandGrabHand* GateHand = nullptr) const;
+		const FHandGrabHand* GateHand = nullptr, bool bPinchProbe = true) const;
 
 	// Nearest candidate across all of a hand's probe points (grab point, fingertips, palm).
 	FHandGrabTarget FindGrabCandidateForHand(const FHandGrabHand& Hand, bool bGated = true) const;

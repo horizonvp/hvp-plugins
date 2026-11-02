@@ -137,7 +137,10 @@ item only with a pinch at least that tight (reference-hand cm; 0 = any pinch tha
 gesture), and `bAllowFistGrab` off keeps fists and controller grip squeezes from taking it. A
 hand that closed in reach but too loose for the item grabs it the moment the pinch tightens
 enough (logged as `tighten`), with no further squeeze. Small things want both: a 3 cm close
-grabs them from a half-formed pinch. `bDrawDebug` draws pinch points (green while pinching), the fingertip
+grabs them from a half-formed pinch. Close-packed small things also want `bPinchReachOnly`:
+reach is otherwise measured from every fingertip and the palm (each 1 cm behind the grab
+point), so a fingertip resting on a neighbour can claim it over the item between thumb and
+index. With it on, only the grab point and the two pinching fingertips reach the item. `bDrawDebug` draws pinch points (green while pinching), the fingertip
 and palm probes (cyan = pinch closed, orange = fist closed) and every grabbable's radius
 (dark gray enabled, dark red disabled).
 

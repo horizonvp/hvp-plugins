@@ -1,5 +1,8 @@
 #include "GameflowControllerComponent.h"
 #include "ExitAuthorityList.h"
+#include "GameflowBlueprintLibrary.h"
+#include "GameflowConfigActor.h"
+#include "GameflowPathSubsystem.h"
 #include "GameflowQueueRules.h"
 
 DEFINE_LOG_CATEGORY(LogHVPGameflow);
@@ -362,4 +365,116 @@ UExitAuthorityList* UGameflowControllerComponent::FindAuthorityList(const FStrin
 {
 	const TObjectPtr<UExitAuthorityList>* Found = ExitAuthorities.Find(State.ToLower());
 	return Found ? Found->Get() : nullptr;
+}
+
+namespace
+{
+	/** A data path's name, trimmed; empty becomes "Custom", since the name is what says a path is active. */
+	FString DataPathName(const FString& PathName, const TCHAR* Caller)
+	{
+		FString Name = PathName.TrimStartAndEnd();
+		if (Name.IsEmpty())
+		{
+			Name = TEXT("Custom");
+			UE_LOG(LogHVPGameflow, Warning, TEXT("%s: no path name given — using '%s'"), Caller, *Name);
+		}
+		return Name;
+	}
+}
+
+/** The named path from the first Gameflow Config in the world that has it; null if none. */
+static const FGameflowPath* FindNamedPath(const UObject* WorldContextObject, const FString& Name)
+{
+	const AGameflowConfigActor* Config = UGameflowBlueprintLibrary::FindGameflowConfigWithPath(WorldContextObject, Name);
+	return Config ? Config->FindPath(Name) : nullptr;
+}
+
+bool UGameflowControllerComponent::StartPath(const FString& PathName)
+{
+	const FString Name = PathName.TrimStartAndEnd();
+	const FGameflowPath* Path = FindNamedPath(this, Name);
+	if (!Path)
+	{
+		UE_LOG(LogHVPGameflow, Error, TEXT("StartPath('%s'): no Gameflow Config in the world has that path"), *Name);
+		return false;
+	}
+	return StartPathQueue(Name, *Path, /*bRememberData=*/false);
+}
+
+bool UGameflowControllerComponent::GetPath(const FString& PathName, FGameflowPath& Path) const
+{
+	const FGameflowPath* Found = FindNamedPath(this, PathName.TrimStartAndEnd());
+	Path = Found ? *Found : FGameflowPath();
+	return Found != nullptr;
+}
+
+bool UGameflowControllerComponent::StartPathData(const FString& PathName, const FGameflowPath& Path)
+{
+	return StartPathQueue(DataPathName(PathName, TEXT("StartPathData")), Path, /*bRememberData=*/true);
+}
+
+FString UGameflowControllerComponent::GetActivePath() const
+{
+	const UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this);
+	return PathMemory ? PathMemory->GetActivePath() : FString();
+}
+
+bool UGameflowControllerComponent::GetActivePathData(FGameflowPath& Path) const
+{
+	const UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this);
+	const FGameflowPath* Data = PathMemory ? PathMemory->GetActivePathData() : nullptr;
+	Path = Data ? *Data : FGameflowPath();
+	return Data != nullptr;
+}
+
+void UGameflowControllerComponent::SetActivePath(const FString& PathName)
+{
+	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this))
+	{
+		PathMemory->SetActivePath(PathName.TrimStartAndEnd());
+	}
+}
+
+void UGameflowControllerComponent::SetActivePathData(const FString& PathName, const FGameflowPath& Path)
+{
+	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this))
+	{
+		PathMemory->SetActivePathData(DataPathName(PathName, TEXT("SetActivePathData")), Path);
+	}
+}
+
+void UGameflowControllerComponent::ClearActivePath()
+{
+	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this))
+	{
+		PathMemory->ClearActivePath();
+	}
+}
+
+bool UGameflowControllerComponent::StartPathQueue(const FString& PathName, const FGameflowPath& Path, bool bRememberData)
+{
+	const FString Name = PathName.TrimStartAndEnd();
+	const TArray<FString> Queue = AGameflowConfigActor::CleanQueue(Path.States, FString::Printf(TEXT("path '%s'"), *Name));
+	if (Queue.IsEmpty())
+	{
+		UE_LOG(LogHVPGameflow, Error, TEXT("Start path '%s': the path has no states"), *Name);
+		return false;
+	}
+
+	// Recorded before the first state is requested, so its handlers already see the new path.
+	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this))
+	{
+		if (bRememberData)
+		{
+			PathMemory->SetActivePathData(Name, Path);
+		}
+		else
+		{
+			PathMemory->SetActivePath(Name);
+		}
+	}
+	UE_LOG(LogHVPGameflow, Log, TEXT("Starting path '%s'%s — %d state(s), first '%s'"),
+		*Name, bRememberData ? TEXT(" (data)") : TEXT(""), Queue.Num(), *Queue[0]);
+	StartTransitionQueue(Queue);
+	return true;
 }

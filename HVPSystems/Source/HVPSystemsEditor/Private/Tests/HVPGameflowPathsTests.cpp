@@ -1,6 +1,8 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameflowConfigActor.h"
+#include "GameflowControllerComponent.h"
+#include "GameflowPath.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -75,6 +77,46 @@ bool FHVPGameflowPathsTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("HasPath is case-insensitive"), Config->HasPath(TEXT("SPELLING")));
 	TestFalse(TEXT("HasPath: unknown"), Config->HasPath(TEXT("Nope")));
+	Config->Paths[TEXT("Spelling")].ResetToPath.Reset();
+
+	Config->Paths.Add(TEXT("Quiz"), FGameflowPath{ { TEXT("Quiz"), TEXT("Quiz/Ask") } });
+	Config->Paths.Add(TEXT("Hub"), FGameflowPath{ { TEXT("HubState") } });
+	TestTrue(TEXT("FindPath trims and ignores case"), Config->FindPath(TEXT(" lobby ")) == &Config->Paths[TEXT("Lobby")]);
+
+	// A path started as data: resumes from its stored copy, known here or not.
+	const FGameflowPath Custom{ { TEXT(" Custom/One "), TEXT(""), TEXT("Custom/Two") } };
+	bool bUsedData = false;
+	Config->ResolveStartupFlow(TEXT("Built"), Name, Queue, &Custom, &bUsedData);
+	TestTrue(TEXT("data path resumes its own states"), Name == TEXT("Built") && bUsedData
+		&& Queue == TArray<FString>{ TEXT("Custom/One"), TEXT("Custom/Two") });
+	FGameflowPath CustomReset = Custom;
+	CustomReset.ResetToPath = TEXT("hub");
+	Config->ResolveStartupFlow(TEXT("Built"), Name, Queue, &CustomReset, &bUsedData);
+	TestTrue(TEXT("data path's reset-to is looked up here"), Name == TEXT("hub") && !bUsedData
+		&& Queue == TArray<FString>{ TEXT("HubState") });
+	Config->ResolveStartupFlow(TEXT("Quiz"), Name, Queue, &Custom, &bUsedData);
+	TestTrue(TEXT("stored data wins over a same-named path here"), bUsedData && Queue[0] == TEXT("Custom/One"));
+	Config->bResumeActivePath = false;
+	Config->ResolveStartupFlow(TEXT("Built"), Name, Queue, &Custom, &bUsedData);
+	TestTrue(TEXT("resume off ignores data too"), Name == TEXT("Lobby") && !bUsedData);
+	Config->bResumeActivePath = true;
+
+	// The controller starts paths itself: by name (found on the config actor) or as data.
+	UGameflowControllerComponent* Controller = NewObject<UGameflowControllerComponent>(Config);
+	TestTrue(TEXT("controller: Start Path by name"), Controller->StartPath(TEXT(" quiz ")));
+	TestEqual(TEXT("controller: named path's first state"), Controller->CurrentState, FString(TEXT("Quiz")));
+	TestTrue(TEXT("controller: Start Path Data"), Controller->StartPathData(TEXT("Built"), Custom));
+	TestEqual(TEXT("controller: data path's first state, cleaned"), Controller->CurrentState, FString(TEXT("Custom/One")));
+	AddExpectedError(TEXT("no Gameflow Config in the world has that path"), EAutomationExpectedErrorFlags::Contains, 1);
+	TestFalse(TEXT("controller: unknown path"), Controller->StartPath(TEXT("Nope")));
+	AddExpectedError(TEXT("the path has no states"), EAutomationExpectedErrorFlags::Contains, 1);
+	TestFalse(TEXT("controller: empty data path"), Controller->StartPathData(TEXT("Empty"), FGameflowPath()));
+
+	// Get Path reads where Start Path looks: the config actors' Paths.
+	FGameflowPath Got;
+	TestTrue(TEXT("Get Path: a config actor's path"), Controller->GetPath(TEXT(" lobby "), Got)
+		&& Got.States == TArray<FString>{ TEXT("Top"), TEXT("Top/Choose") });
+	TestTrue(TEXT("Get Path: unknown is false and empty"), !Controller->GetPath(TEXT("Nope"), Got) && Got.States.IsEmpty());
 
 	GEngine->DestroyWorldContext(World);
 	World->DestroyWorld(false);

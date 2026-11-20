@@ -7,7 +7,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 #include "GameflowConfigActor.h"
-#include "GameflowPathSubsystem.h"
 #include "GameFramework/WorldSettings.h"
 
 void UGameflowBlueprintLibrary::GetGameflowController(const UObject* WorldContextObject, UGameflowControllerComponent*& Controller)
@@ -89,39 +88,6 @@ UGameflowLevelBindingComponent* UGameflowBlueprintLibrary::FindOrAddLevelBinding
 	UE_LOG(LogHVPGameflow, Log, TEXT("GetGameflowLevelBinding: none placed in the world; added one to %s"),
 		*WorldSettings->GetName());
 	return Added;
-}
-
-bool UGameflowBlueprintLibrary::StartGameflowPath(const UObject* WorldContextObject, const FString& PathName)
-{
-	AGameflowConfigActor* Config = FindGameflowConfigWithPath(WorldContextObject, PathName);
-	if (!Config)
-	{
-		UE_LOG(LogHVPGameflow, Error, TEXT("StartGameflowPath('%s'): no Gameflow Config in the world has that path"), *PathName);
-		return false;
-	}
-	return Config->StartPath(PathName);
-}
-
-FString UGameflowBlueprintLibrary::GetActiveGameflowPath(const UObject* WorldContextObject)
-{
-	const UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(WorldContextObject);
-	return PathMemory ? PathMemory->GetActivePath() : FString();
-}
-
-void UGameflowBlueprintLibrary::SetActiveGameflowPath(const UObject* WorldContextObject, const FString& PathName)
-{
-	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(WorldContextObject))
-	{
-		PathMemory->SetActivePath(PathName.TrimStartAndEnd());
-	}
-}
-
-void UGameflowBlueprintLibrary::ClearActiveGameflowPath(const UObject* WorldContextObject)
-{
-	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(WorldContextObject))
-	{
-		PathMemory->ClearActivePath();
-	}
 }
 
 AGameflowConfigActor* UGameflowBlueprintLibrary::FindGameflowConfigWithPath(const UObject* WorldContextObject, const FString& PathName)

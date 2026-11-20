@@ -52,35 +52,7 @@ public:
 
 	// --- Paths ---
 
-	/**
-	 * Start a named path (AGameflowConfigActor::Paths) from anywhere: a lobby's buttons in a
-	 * streamed sublevel, say. Finds the config actor holding the path and calls its StartPath.
-	 * False, with a log, if no config actor in the world has it.
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths", meta = (WorldContext = "WorldContextObject"))
-	static bool StartGameflowPath(const UObject* WorldContextObject, const FString& PathName);
-
-	/**
-	 * The path the app last started, kept across level loads (UGameflowPathSubsystem); empty
-	 * before any, or after ClearActiveGameflowPath.
-	 */
-	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths", meta = (WorldContext = "WorldContextObject"))
-	static FString GetActiveGameflowPath(const UObject* WorldContextObject);
-
-	/**
-	 * Choose the path the next load of the map starts (with Resume Active Path), without starting it
-	 * now: call it before reopening the map to reset somewhere other than the current path's start.
-	 * The path's own Reset To Path still applies. Changes nothing in the running flow.
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths", meta = (WorldContext = "WorldContextObject"))
-	static void SetActiveGameflowPath(const UObject* WorldContextObject, const FString& PathName);
-
-	/**
-	 * Forget the active path, so the next load of the map starts its initial flow (the lobby)
-	 * rather than resuming the path. Changes nothing in the running flow.
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths", meta = (WorldContext = "WorldContextObject"))
-	static void ClearActiveGameflowPath(const UObject* WorldContextObject);
+	// --- Paths (starting and choosing paths is on UGameflowControllerComponent) ---
 
 	/** The first config actor in the world that has PathName among its Paths; null if none. */
 	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths", meta = (WorldContext = "WorldContextObject"))

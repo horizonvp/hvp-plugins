@@ -121,7 +121,9 @@ bool AGameflowConfigActor::StartInitialSequence()
 	UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this);
 	FString PathName;
 	TArray<FString> Queue;
-	ResolveStartupFlow(PathMemory ? PathMemory->GetActivePath() : FString(), PathName, Queue);
+	bool bUsedActivePathData = false;
+	ResolveStartupFlow(PathMemory ? PathMemory->GetActivePath() : FString(), PathName, Queue,
+		PathMemory ? PathMemory->GetActivePathData() : nullptr, &bUsedActivePathData);
 	if (Queue.IsEmpty())
 	{
 		return true;
@@ -144,7 +146,8 @@ bool AGameflowConfigActor::StartInitialSequence()
 		Component->EnsureBoundToController();
 	}
 
-	if (PathMemory && !PathName.IsEmpty())
+	// A resumed data path keeps its stored copy; anything else is now known here by name.
+	if (PathMemory && !PathName.IsEmpty() && !bUsedActivePathData)
 	{
 		PathMemory->SetActivePath(PathName);
 	}
@@ -155,25 +158,44 @@ bool AGameflowConfigActor::StartInitialSequence()
 	return true;
 }
 
-void AGameflowConfigActor::ResolveStartupFlow(const FString& ActivePath, FString& OutPathName, TArray<FString>& OutQueue) const
+const FGameflowPath* AGameflowConfigActor::FindPath(const FString& PathName) const
+{
+	const FString Name = PathName.TrimStartAndEnd();
+	if (Name.IsEmpty())
+	{
+		return nullptr;
+	}
+	return Paths.Find(Name);
+}
+
+void AGameflowConfigActor::ResolveStartupFlow(const FString& ActivePath, FString& OutPathName, TArray<FString>& OutQueue,
+	const FGameflowPath* ActivePathData, bool* bOutUsedActivePathData) const
 {
 	OutPathName.Reset();
 	OutQueue.Reset();
+	if (bOutUsedActivePathData)
+	{
+		*bOutUsedActivePathData = false;
+	}
 
 	const FString Active = ActivePath.TrimStartAndEnd();
 	if (bResumeActivePath && !Active.IsEmpty())
 	{
-		if (const FGameflowPath* Path = Paths.Find(Active))
+		// A path started as data carries its own states; a named one has to be known here.
+		const FGameflowPath* Path = ActivePathData ? ActivePathData : FindPath(Active);
+		if (Path)
 		{
 			// The path can name another to reset to: one hop, not followed further.
 			FString Resumed = Active;
+			bool bHopped = false;
 			const FString ResetTo = Path->ResetToPath.TrimStartAndEnd();
 			if (!ResetTo.IsEmpty())
 			{
-				if (const FGameflowPath* Target = Paths.Find(ResetTo))
+				if (const FGameflowPath* Target = FindPath(ResetTo))
 				{
 					Resumed = ResetTo;
 					Path = Target;
+					bHopped = true;
 				}
 				else
 				{
@@ -181,8 +203,12 @@ void AGameflowConfigActor::ResolveStartupFlow(const FString& ActivePath, FString
 						*GetName(), *Active, *ResetTo, *Active);
 				}
 			}
+			if (bOutUsedActivePathData)
+			{
+				*bOutUsedActivePathData = ActivePathData && !bHopped;
+			}
 			OutPathName = Resumed;
-			OutQueue = CleanQueue(Path->States, *FString::Printf(TEXT("path '%s'"), *Resumed));
+			OutQueue = CleanQueue(Path->States, FString::Printf(TEXT("%s: path '%s'"), *GetName(), *Resumed));
 			return;
 		}
 		// Another map's path, most likely: this one starts its own flow.
@@ -193,7 +219,7 @@ void AGameflowConfigActor::ResolveStartupFlow(const FString& ActivePath, FString
 	const FString Initial = InitialPath.TrimStartAndEnd();
 	if (!Initial.IsEmpty())
 	{
-		if (const FGameflowPath* Path = Paths.Find(Initial))
+		if (const FGameflowPath* Path = FindPath(Initial))
 		{
 			if (!InitialStates.IsEmpty())
 			{
@@ -201,28 +227,22 @@ void AGameflowConfigActor::ResolveStartupFlow(const FString& ActivePath, FString
 					*GetName(), *Initial, InitialStates.Num());
 			}
 			OutPathName = Initial;
-			OutQueue = CleanQueue(Path->States, *FString::Printf(TEXT("path '%s'"), *Initial));
+			OutQueue = CleanQueue(Path->States, FString::Printf(TEXT("%s: path '%s'"), *GetName(), *Initial));
 			return;
 		}
 		UE_LOG(LogHVPGameflow, Error, TEXT("%s: Initial Path '%s' is not one of Paths — falling back to Initial States"),
 			*GetName(), *Initial);
 	}
-	OutQueue = CleanQueue(InitialStates, TEXT("Initial States"));
+	OutQueue = CleanQueue(InitialStates, FString::Printf(TEXT("%s: Initial States"), *GetName()));
 }
 
 bool AGameflowConfigActor::StartPath(const FString& PathName)
 {
 	const FString Name = PathName.TrimStartAndEnd();
-	const FGameflowPath* Path = Paths.Find(Name);
+	const FGameflowPath* Path = FindPath(Name);
 	if (!Path)
 	{
 		UE_LOG(LogHVPGameflow, Error, TEXT("%s: StartPath('%s'): no such path"), *GetName(), *Name);
-		return false;
-	}
-	const TArray<FString> Queue = CleanQueue(Path->States, *FString::Printf(TEXT("path '%s'"), *Name));
-	if (Queue.IsEmpty())
-	{
-		UE_LOG(LogHVPGameflow, Error, TEXT("%s: StartPath('%s'): the path has no states"), *GetName(), *Name);
 		return false;
 	}
 	UGameflowControllerComponent* Controller = UGameflowBlueprintLibrary::FindOrAddController(this);
@@ -231,24 +251,15 @@ bool AGameflowConfigActor::StartPath(const FString& PathName)
 		UE_LOG(LogHVPGameflow, Error, TEXT("%s: StartPath('%s'): no gameflow controller yet"), *GetName(), *Name);
 		return false;
 	}
-
-	// Recorded before the first state is requested, so its handlers already see the new path.
-	if (UGameflowPathSubsystem* PathMemory = UGameflowPathSubsystem::Get(this))
-	{
-		PathMemory->SetActivePath(Name);
-	}
-	UE_LOG(LogHVPGameflow, Log, TEXT("%s: starting path '%s' — %d state(s), first '%s'"),
-		*GetName(), *Name, Queue.Num(), *Queue[0]);
-	Controller->StartTransitionQueue(Queue);
-	return true;
+	return Controller->StartPathQueue(Name, *Path, /*bRememberData=*/false);
 }
 
 bool AGameflowConfigActor::HasPath(const FString& PathName) const
 {
-	return Paths.Contains(PathName.TrimStartAndEnd());
+	return FindPath(PathName) != nullptr;
 }
 
-TArray<FString> AGameflowConfigActor::CleanQueue(const TArray<FString>& States, const TCHAR* What) const
+TArray<FString> AGameflowConfigActor::CleanQueue(const TArray<FString>& States, const FString& Context)
 {
 	TArray<FString> Queue;
 	Queue.Reserve(States.Num());
@@ -257,7 +268,7 @@ TArray<FString> AGameflowConfigActor::CleanQueue(const TArray<FString>& States, 
 		const FString Trimmed = State.TrimStartAndEnd();
 		if (Trimmed.IsEmpty())
 		{
-			UE_LOG(LogHVPGameflow, Warning, TEXT("%s: empty entry in %s ignored"), *GetName(), What);
+			UE_LOG(LogHVPGameflow, Warning, TEXT("%s: empty entry ignored"), *Context);
 			continue;
 		}
 		Queue.Add(Trimmed);

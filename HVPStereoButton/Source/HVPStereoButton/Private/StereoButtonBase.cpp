@@ -1,4 +1,5 @@
 #include "StereoButtonBase.h"
+#include "StereoButtonGlobals.h"
 
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
@@ -32,6 +33,7 @@ namespace
 	bool StereoLayersAvailable()
 	{
 		return GEngine
+			&& !FStereoButtonGlobals::IsStereoLayerDisabled()
 			&& GEngine->StereoRenderingDevice.IsValid()
 			&& GEngine->StereoRenderingDevice->IsStereoEnabled()
 			&& GEngine->StereoRenderingDevice->GetStereoLayers() != nullptr;
@@ -159,6 +161,7 @@ void AStereoButtonBase::BeginPlay()
 	FloatSpring.Reset();
 	ApplyLayout();
 	ReconcileSurface();
+	ApplyRenderSuppression();
 }
 
 // --- Tick ---------------------------------------------------------------------------------
@@ -201,6 +204,7 @@ void AStereoButtonBase::Tick(float DeltaSeconds)
 		ResolveFaceRedrawMode();
 	}
 	ReconcileSurface();
+	ApplyRenderSuppression();
 	PushWidgetState();
 	PushFaceMaterialParams();
 }
@@ -423,6 +427,10 @@ bool AStereoButtonBase::WantsStereoLayer() const
 	if (!World || !World->IsGameWorld())
 	{
 		return false;   // the compositor never draws into an editor viewport
+	}
+	if (FStereoButtonGlobals::IsStereoLayerDisabled())
+	{
+		return false;   // no-HMD build (tablet): always the in-world widget plane
 	}
 	switch (Surface)
 	{
@@ -669,6 +677,38 @@ void AStereoButtonBase::UnlockExclusiveGroup()
 			It->SetInputLocked(false);
 		}
 	}
+}
+
+bool AStereoButtonBase::IsButtonOffered() const
+{
+	if (bInputLocked || !IsEngaged() || IsEffectivelyHidden())
+	{
+		return false;
+	}
+	return GetActorScale3D().GetAbsMin() > OfferedScaleThreshold;
+}
+
+void AStereoButtonBase::ApplyRenderSuppression()
+{
+	const bool bSuppress = FStereoButtonGlobals::IsRenderingSuppressed();
+	if (!bSuppress && !bRenderSuppressionApplied)
+	{
+		return;
+	}
+	// Component-level hidden-in-game only: AActor::IsHidden() and the root's visibility flag are
+	// left alone, because they are the button's LOGICAL shown state (IsEffectivelyHidden, TriggerButton).
+	// Re-applied every tick so components a Blueprint adds or re-shows stay hidden; SetHiddenInGame
+	// is a no-op when the value is unchanged.
+	TInlineComponentArray<UPrimitiveComponent*> Prims(this);
+	for (UPrimitiveComponent* Prim : Prims)
+	{
+		Prim->SetHiddenInGame(bSuppress);
+	}
+	if (StereoLayer && bSuppress)
+	{
+		StereoLayer->SetVisibility(false);
+	}
+	bRenderSuppressionApplied = bSuppress;
 }
 
 bool AStereoButtonBase::IsEffectivelyHidden() const

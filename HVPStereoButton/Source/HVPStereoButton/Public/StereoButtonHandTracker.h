@@ -43,4 +43,9 @@ private:
 	TWeakObjectPtr<APawn> CachedPawn;
 	TArray<TWeakObjectPtr<USkinnedMeshComponent>> Meshes;
 	TArray<FName> Bones;
+
+	/** Mesh count last logged for CachedPawn (-1 = nothing logged yet); the resolve log fires only on change. */
+	int32 LastLoggedCount = -1;
+	/** When a resolve found no hand meshes, the world time before which we do not search again. */
+	double NextEmptyResolveTime = 0.0;
 };

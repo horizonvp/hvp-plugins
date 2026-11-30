@@ -214,6 +214,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stereo Button|Motion")
 	bool bBlockPressWhenHidden = true;
 
+	/** Smallest actor scale (every axis, absolute) at which IsButtonOffered() counts the button as shown. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Stereo Button|Motion", meta=(ClampMin="0"))
+	float OfferedScaleThreshold = 0.05f;
+
 	/**
 	 * Draw the face into its render target only when it changes (label, colour, layout, or a
 	 * RequestFaceRedraw), instead of every frame. Applies only to a STATIC face: one that does not
@@ -267,6 +271,18 @@ public:
 	/** A full press + release from code, as if poked in the middle. Honors the lock, hidden and engage gates. */
 	UFUNCTION(BlueprintCallable, Category="Stereo Button")
 	void TriggerButton();
+
+	/**
+	 * True exactly when a VR user could press this button right now: the button has engaged, input is
+	 * not locked, it is not hidden (this actor or any attach-parent actor hidden in game, or a root
+	 * component made invisible), and its actor scale is above OfferedScaleThreshold on every axis
+	 * (buttons are also "hidden" by scaling to zero). Independent of rendering: with
+	 * hvp.StereoButton.SuppressRendering the button draws nothing but this stays true while it is
+	 * logically shown. Ignores bBlockPressWhenHidden (that only gates the physical press). A HUD
+	 * polls this to decide whether to offer its on-screen twin, then calls TriggerButton().
+	 */
+	UFUNCTION(BlueprintPure, Category="Stereo Button")
+	bool IsButtonOffered() const;
 
 	/** Editor test button: press + release with no gates and a visible kick to the plate. */
 	UFUNCTION(CallInEditor, BlueprintCallable, Category="Stereo Button|Debug")
@@ -357,6 +373,9 @@ private:
 	void LockExclusiveGroupPeers();
 	bool IsEffectivelyHidden() const;
 	bool WantsStereoLayer() const;
+	/** Hides every primitive component from rendering when FStereoButtonGlobals::IsRenderingSuppressed(). */
+	void ApplyRenderSuppression();
+	bool bRenderSuppressionApplied = false;
 
 	FStereoButtonPressModel PressModel;
 	FStereoButtonHandTracker HandTracker;

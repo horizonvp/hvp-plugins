@@ -23,6 +23,9 @@ public class HVPSystemsEditor : ModuleRules
 			"HVPCodeAnimation",
 			// The HVP.Text automation tests, and Make HVPText Font.
 			"HVPText",
+			// The HVP.NameEntry automation tests, and the Name Entry actor's details order.
+			"HVPNameEntry",
+			"PropertyEditor",
 			// Make HVPText Font: a Font Face context menu entry, its dialog, and the font tools it runs.
 			"ContentBrowser",
 			"Json",

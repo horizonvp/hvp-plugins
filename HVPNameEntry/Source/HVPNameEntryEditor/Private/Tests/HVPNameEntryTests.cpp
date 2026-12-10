@@ -1,5 +1,7 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "LetterFontAsset.h"
+#include "Materials/Material.h"
 #include "Misc/AutomationTest.h"
 #include "NameEntryActor.h"
 #include "TextGrabBridge.h"
@@ -9,6 +11,25 @@
 
 namespace HVPNameEntryTest
 {
+	/** A font in memory with every key's character, so the test lays out without a project's Default
+	    Font: each quad 0.6 x 0.7 em from the baseline up to the cap height. */
+	ULetterFontAsset* MakeFont()
+	{
+		ULetterFontAsset* Font = NewObject<ULetterFontAsset>(GetTransientPackage());
+		Font->DisplayName = TEXT("Test");
+		Font->CapHeight = 0.7f;
+		Font->MSDFMaterial = UMaterial::GetDefaultMaterial(MD_Surface);
+		for (const TCHAR* C = TEXT("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"); *C; ++C)
+		{
+			FLetterGlyph Glyph;
+			Glyph.UVRect = FVector4f(0.f, 0.f, 0.5f, 0.5f);
+			Glyph.Quad = FVector4f(0.f, -0.7f, 0.6f, 0.f);
+			Glyph.Advance = 0.65f;
+			Font->Glyphs.Add(*C, Glyph);
+		}
+		return Font;
+	}
+
 	/** A game world of its own (the text subsystem exists only in game worlds), torn down at scope end. */
 	struct FTestWorld
 	{
@@ -110,6 +131,7 @@ bool FHVPNameEntryTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	Entry->Font = MakeFont();  // the host project has no Default Font to fall back on
 	Entry->DispatchBeginPlay();  // the test world has no game mode to begin new actors
 
 	const FName Letters(Entry->GetName() + TEXT(".Letters"));

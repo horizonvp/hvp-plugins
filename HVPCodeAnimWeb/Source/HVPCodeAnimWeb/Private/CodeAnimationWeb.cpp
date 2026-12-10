@@ -154,6 +154,62 @@ namespace CodeAnimWebPrivate
 		}
 	}
 
+	/**
+	 * Fires the Web Blueprint's On State Changed: (Web, new state, previous state), the states typed as
+	 * the Web's States enum. As with the other dispatchers, a parameter that no longer matches is left at
+	 * its default.
+	 */
+	static void FireStateChangedEvent(UObject* Web, const FMulticastDelegateProperty* Event, uint8 NewState, uint8 PreviousState)
+	{
+		const FMulticastScriptDelegate* Delegate = Event->GetMulticastDelegate(Event->ContainerPtrToValuePtr<void>(Web));
+		const UFunction* Signature = Event->SignatureFunction;
+		if (!Delegate || !Delegate->IsBound() || !Signature)
+		{
+			return;
+		}
+
+		// A Blueprint enum pin is a byte property carrying the enum; a C++ enum class one is an enum
+		// property over its underlying integer. Either takes the value as a number.
+		auto SetState = [](const FProperty* Param, void* Address, uint8 Value)
+		{
+			if (const FEnumProperty* AsEnum = CastField<FEnumProperty>(Param))
+			{
+				AsEnum->GetUnderlyingProperty()->SetIntPropertyValue(Address, static_cast<uint64>(Value));
+			}
+			else if (const FNumericProperty* AsNumber = CastField<FNumericProperty>(Param); AsNumber && AsNumber->IsInteger())
+			{
+				AsNumber->SetIntPropertyValue(Address, static_cast<uint64>(Value));
+			}
+		};
+
+		uint8* Parms = static_cast<uint8*>(FMemory_Alloca_Aligned(FMath::Max<int32>(Signature->ParmsSize, 1), Signature->GetMinAlignment()));
+		FMemory::Memzero(Parms, FMath::Max<int32>(Signature->ParmsSize, 1));
+		int32 Index = 0;
+		for (TFieldIterator<FProperty> It(Signature); It && It->HasAnyPropertyFlags(CPF_Parm); ++It, ++Index)
+		{
+			FProperty* Param = *It;
+			Param->InitializeValue_InContainer(Parms);
+			if (Index == 0)
+			{
+				if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Param))
+				{
+					Object->SetObjectPropertyValue_InContainer(Parms, Web);
+				}
+			}
+			else if (Index == 1 || Index == 2)
+			{
+				SetState(Param, Param->ContainerPtrToValuePtr<void>(Parms), Index == 1 ? NewState : PreviousState);
+			}
+		}
+
+		Delegate->ProcessDelegate<UObject>(Parms);
+
+		for (TFieldIterator<FProperty> It(Signature); It && It->HasAnyPropertyFlags(CPF_Parm); ++It)
+		{
+			It->DestroyValue_InContainer(Parms);
+		}
+	}
+
 	static EBlendKind KindOf(const FProperty* Property)
 	{
 		if (Property->IsA<FFloatProperty>())
@@ -434,6 +490,9 @@ struct FCodeAnimWebRuntime
 	/** The Web Blueprint's On Outputs Changed, if it has one. */
 	const FMulticastDelegateProperty* OutputsChangedEvent = nullptr;
 
+	/** The Web Blueprint's On State Changed, if it has one. */
+	const FMulticastDelegateProperty* StateChangedEvent = nullptr;
+
 	/** The variables' defaults: what a state leaves an unticked output at. */
 	FPose Defaults;
 	/** Each state's ticked values over the defaults. A state with a graph runs it on top of these. */
@@ -676,6 +735,8 @@ FCodeAnimWebRuntime& UCodeAnimationWeb::EnsureRuntime(double Now)
 	R.Layout = Layout;
 	R.OutputsChangedEvent = Definition->OutputsChangedEventName.IsNone()
 		? nullptr : FindFProperty<FMulticastDelegateProperty>(Class, Definition->OutputsChangedEventName);
+	R.StateChangedEvent = Definition->StateChangedEventName.IsNone()
+		? nullptr : FindFProperty<FMulticastDelegateProperty>(Class, Definition->StateChangedEventName);
 
 	R.Defaults = FPose(Layout);
 	R.Defaults.ReadFrom(Definition);
@@ -812,6 +873,18 @@ void UCodeAnimationWeb::Publish(bool bBroadcastAll)
 	if (OnOutputChanged.IsBound())
 	{
 		OnOutputChanged.Broadcast(this, ChangedNames);
+	}
+}
+
+void UCodeAnimationWeb::BroadcastStateChanged(uint8 NewState, uint8 PreviousState)
+{
+	if (Runtime.IsValid() && Runtime->StateChangedEvent)
+	{
+		FireStateChangedEvent(this, Runtime->StateChangedEvent, NewState, PreviousState);
+	}
+	if (OnStateChangedNative.IsBound())
+	{
+		OnStateChangedNative.Broadcast(this, NewState, PreviousState);
 	}
 }
 
@@ -1042,7 +1115,7 @@ bool UCodeAnimationWeb::SetStateWebTime(uint8 NewState, double Now, bool bInstan
 		Publish(false);
 		UpdateTickEnabled();
 		const uint8* FinalValue = R.ValueByKey.Find(Final);
-		OnStateChanged.Broadcast(this, NewState, FinalValue ? *FinalValue : NewState);
+		BroadcastStateChanged(NewState, FinalValue ? *FinalValue : NewState);
 		ApplyPendingState(Now);
 		return true;
 	}
@@ -1105,7 +1178,7 @@ bool UCodeAnimationWeb::SetStateWebTime(uint8 NewState, double Now, bool bInstan
 	UpdateTickEnabled();
 
 	const uint8* PreviousValue = R.ValueByKey.Find(Previous);
-	OnStateChanged.Broadcast(this, NewState, PreviousValue ? *PreviousValue : NewState);
+	BroadcastStateChanged(NewState, PreviousValue ? *PreviousValue : NewState);
 	ApplyPendingState(Now);
 	return true;
 }
@@ -1319,9 +1392,10 @@ void UCodeAnimationWeb::SyncDefinition()
 		Spec.Lerp = Lerp == INDEX_NONE ? ECodeAnimLerpPolicy::Auto : static_cast<ECodeAnimLerpPolicy>(Lerp);
 	}
 
-	// Each output's dispatcher, recognised by the output GUID the editor stamped on it, and the one for
-	// all of them.
+	// Each output's dispatcher, recognised by the output GUID the editor stamped on it, the one for all
+	// of them, and the state one.
 	OutputsChangedEventName = NAME_None;
+	StateChangedEventName = NAME_None;
 	for (TFieldIterator<FMulticastDelegateProperty> It(Class); It; ++It)
 	{
 		const FString Owner = It->GetMetaData(CodeAnimWeb::EventMetaKey);
@@ -1332,6 +1406,11 @@ void UCodeAnimationWeb::SyncDefinition()
 		if (Owner == CodeAnimWeb::AllOutputsEventKey)
 		{
 			OutputsChangedEventName = It->GetFName();
+			continue;
+		}
+		if (Owner == CodeAnimWeb::StateChangedEventKey)
+		{
+			StateChangedEventName = It->GetFName();
 			continue;
 		}
 		for (FCodeAnimOutputSpec& Spec : Specs)

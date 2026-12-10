@@ -42,7 +42,8 @@ public:
 	bool bAllowMultiGrab = true;
 
 	/** Makes these letters grabbable, replacing any earlier submission. Letters already held stay
-	    held if they are submitted again. */
+	    held if they are submitted again, whatever else was added or dropped; held letters left out
+	    are let go silently. */
 	UFUNCTION(BlueprintCallable, Category = "Text Grab")
 	void SubmitGrabbables(const TArray<int32>& Letters);
 

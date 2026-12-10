@@ -27,6 +27,10 @@
 		{
 			"Name": "HVPPrimitiveData",
 			"Enabled": true
+		},
+		{
+			"Name": "HVPNameEntry",
+			"Enabled": true
 		}
 	],
 	"AdditionalPluginDirectories": [

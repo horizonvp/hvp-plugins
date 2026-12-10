@@ -297,6 +297,68 @@ bool FCodeAnimWebOutputChangedTest::RunTest(const FString& Parameters)
 }
 
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCodeAnimWebStateChangedTest, "HVP.CodeAnimWeb.StateChanged",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+/**
+ * The Web Blueprint's On State Changed: fired by Set State as the transition begins, with the new state
+ * and the one it was headed for before; not on arrival, and not for a state already being headed for.
+ * (The C++ On State Changed Native is fired from the same place with the same values.)
+ */
+bool FCodeAnimWebStateChangedTest::RunTest(const FString& Parameters)
+{
+	using namespace CodeAnimWebTests;
+
+	FFixture Fixture;
+	UBlueprint* BP = Fixture.Blueprint.Get();
+	CodeAnimWebEvents::Reconcile(BP);
+	FKismetEditorUtilities::CompileBlueprint(BP);
+	const FMulticastDelegateProperty* Event = FindFProperty<FMulticastDelegateProperty>(BP->GeneratedClass, TEXT("OnStateChanged"));
+	if (!TestNotNull(TEXT("The Web class has On State Changed"), Event))
+	{
+		return false;
+	}
+
+	const TStrongObjectPtr<UCodeAnimationWeb> Holder(Fixture.NewWeb());
+	UCodeAnimationWeb* Web = Holder.Get();
+	const TStrongObjectPtr<UCodeAnimWebTestListener> Listener(NewObject<UCodeAnimWebTestListener>());
+	FScriptDelegate Handler;
+	Handler.BindUFunction(Listener.Get(), GET_FUNCTION_NAME_CHECKED(UCodeAnimWebTestListener, HandleStateChanged));
+	Event->AddDelegate(MoveTemp(Handler), Web);
+	const TStrongObjectPtr<UCodeAnimWebTestListener> NativeListener(NewObject<UCodeAnimWebTestListener>());
+	Web->OnStateChangedNative.AddDynamic(NativeListener.Get(), &UCodeAnimWebTestListener::HandleStateChanged);
+	TArray<TPair<uint8, uint8>>& Calls = Listener->StateChangedCalls;
+
+	Web->UpdateAtTime(0.0);
+	const uint8 Start = Web->GetState();
+	Calls.Reset();
+
+	Web->SetStateAtTime(1, 0.0);
+	TestTrue(TEXT("Transitioning"), Web->IsTransitioning());
+	if (TestEqual(TEXT("Fired as the transition begins"), Calls.Num(), 1))
+	{
+		TestEqual(TEXT("New state"), static_cast<int32>(Calls[0].Key), 1);
+		TestEqual(TEXT("Previous state"), static_cast<int32>(Calls[0].Value), static_cast<int32>(Start));
+	}
+
+	Web->SetStateAtTime(1, 0.25);
+	TestEqual(TEXT("Not again for the state already headed for"), Calls.Num(), 1);
+
+	Web->UpdateAtTime(5.0);
+	TestFalse(TEXT("Arrived"), Web->IsTransitioning());
+	TestEqual(TEXT("Not on arrival"), Calls.Num(), 1);
+
+	Web->SetStateAtTime(2, 5.0);
+	if (TestEqual(TEXT("Fired for the next state"), Calls.Num(), 2))
+	{
+		TestEqual(TEXT("Previous is the state left"), static_cast<int32>(Calls[1].Value), 1);
+	}
+
+	TestTrue(TEXT("The C++ delegate fired alongside, with the same values"), NativeListener->StateChangedCalls == Calls);
+	return true;
+}
+
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCodeAnimWebPauseTest, "HVP.CodeAnimWeb.Pause",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 

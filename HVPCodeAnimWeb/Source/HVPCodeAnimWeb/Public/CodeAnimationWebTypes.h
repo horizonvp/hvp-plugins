@@ -29,6 +29,12 @@ namespace CodeAnimWeb
 	inline const TCHAR* AllOutputsEventKey = TEXT("AllOutputs");
 
 	/**
+	 * EventMetaKey's value on On State Changed, the Web Blueprint's own state dispatcher, whose state
+	 * parameters are typed as the Web's States enum.
+	 */
+	inline const TCHAR* StateChangedEventKey = TEXT("StateChanged");
+
+	/**
 	 * Inputs of the graphs a Web calls, by position: a state graph gets TimeInState; transition and
 	 * Custom Lerp graphs get Alpha (eased) then Progress (linear, 0-1).
 	 */

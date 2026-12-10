@@ -736,8 +736,16 @@ void UHandGrabSubsystem::TickHand(FHandGrabHand& Hand, int32 HandIndex, float De
 				{
 					const FVector Probes[] = {Hand.PinchMid, Hand.ThumbTip, Hand.IndexTip,
 						Hand.MiddleTip, Hand.PalmPoint};
-					for (const FVector& Probe : Probes)
+					// The first three are the pinch's (with a middle pinch, the middle tip is).
+					const bool bMiddlePinch = Hand.LiveCarry == EHandGrabCarry::PinchMiddle;
+					for (int32 ProbeIndex = 0; ProbeIndex < UE_ARRAY_COUNT(Probes); ++ProbeIndex)
 					{
+						const bool bPinchProbe = ProbeIndex <= 1 || ProbeIndex == (bMiddlePinch ? 3 : 2);
+						if (Params->bPinchReachOnly && !bPinchProbe)
+						{
+							continue;
+						}
+						const FVector& Probe = Probes[ProbeIndex];
 						const float D = GetTargetReachDistance(Remembered, Probe);
 						if (D >= 0.f && D < Params->GrabRadius * HoverMemoryReachScale)
 						{
@@ -1056,14 +1064,15 @@ bool UHandGrabSubsystem::PassesGestureGate(const FHandGrabbableParams& Params, c
 }
 
 FHandGrabTarget UHandGrabSubsystem::FindGrabCandidate(const FVector& WorldPos, float ReachScale,
-	float& OutDistance, const FHandGrabHand* GateHand) const
+	float& OutDistance, const FHandGrabHand* GateHand, bool bPinchProbe) const
 {
 	FHandGrabTarget Best;
 	float BestDist = TNumericLimits<float>::Max();
 	for (int32 i = 0; i < Grabbables.Num(); ++i)
 	{
 		UPrimitiveComponent* Comp = Grabbables[i].Comp.Get();
-		if (!Comp || !Grabbables[i].bEnabled || (GateHand && !PassesGestureGate(Grabbables[i].Params, *GateHand)))
+		if (!Comp || !Grabbables[i].bEnabled || (GateHand && !PassesGestureGate(Grabbables[i].Params, *GateHand))
+			|| (!bPinchProbe && Grabbables[i].Params.bPinchReachOnly))
 		{
 			continue;
 		}
@@ -1087,7 +1096,8 @@ FHandGrabTarget UHandGrabSubsystem::FindGrabCandidate(const FVector& WorldPos, f
 	for (const FHandGrabItemSourceEntry& Entry : ItemSources)
 	{
 		UObject* Source = Entry.Object.Get();
-		if (!Source || !Entry.bEnabled || (GateHand && !PassesGestureGate(Entry.Params, *GateHand)))
+		if (!Source || !Entry.bEnabled || (GateHand && !PassesGestureGate(Entry.Params, *GateHand))
+			|| (!bPinchProbe && Entry.Params.bPinchReachOnly))
 		{
 			continue;
 		}
@@ -1112,10 +1122,10 @@ FHandGrabTarget UHandGrabSubsystem::FindGrabCandidateForHand(const FHandGrabHand
 	float BestScore = TNumericLimits<float>::Max();
 	FHandGrabTarget Best;
 
-	auto Consider = [&](const FVector& Probe, float Penalty)
+	auto Consider = [&](const FVector& Probe, float Penalty, bool bPinchProbe)
 	{
 		float Dist = 0.f;
-		const FHandGrabTarget Candidate = FindGrabCandidate(Probe, 1.f, Dist, bGated ? &Hand : nullptr);
+		const FHandGrabTarget Candidate = FindGrabCandidate(Probe, 1.f, Dist, bGated ? &Hand : nullptr, bPinchProbe);
 		if (Candidate.IsValid() && Dist + Penalty < BestScore)
 		{
 			BestScore = Dist + Penalty;
@@ -1123,14 +1133,17 @@ FHandGrabTarget UHandGrabSubsystem::FindGrabCandidateForHand(const FHandGrabHand
 		}
 	};
 
-	Consider(Hand.PinchMid, 0.f);
-	Consider(Hand.ThumbTip, SecondaryProbePenalty);
-	Consider(Hand.IndexTip, SecondaryProbePenalty);
+	// Which fingertips are the pinch's: the thumb, and the index or (in a middle pinch) the middle.
+	// Registrations with bPinchReachOnly are reached from these and the grab point only.
+	const bool bMiddlePinch = Hand.LiveCarry == EHandGrabCarry::PinchMiddle;
+	Consider(Hand.PinchMid, 0.f, true);
+	Consider(Hand.ThumbTip, SecondaryProbePenalty, true);
+	Consider(Hand.IndexTip, SecondaryProbePenalty, !bMiddlePinch);
 	if (Hand.bHasMiddleTip)
 	{
-		Consider(Hand.MiddleTip, SecondaryProbePenalty);
+		Consider(Hand.MiddleTip, SecondaryProbePenalty, bMiddlePinch);
 	}
-	Consider(Hand.PalmPoint, SecondaryProbePenalty);
+	Consider(Hand.PalmPoint, SecondaryProbePenalty, false);
 	return Best;
 }
 

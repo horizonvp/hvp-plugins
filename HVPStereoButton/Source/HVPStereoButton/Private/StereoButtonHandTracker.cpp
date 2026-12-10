@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
+#include "StereoButtonGlobals.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogStereoButtonHands, Log, All);
 
@@ -48,20 +49,36 @@ bool FStereoButtonHandTracker::AnyValid(const TArray<FVector>& Tips)
 void FStereoButtonHandTracker::Gather(UWorld* World, FName MeshClassFilter, float MergeDistanceCm, TArray<FVector>& OutTips)
 {
 	OutTips.Reset();
+	if (FStereoButtonGlobals::IsHandTrackingDisabled())
+	{
+		// No hands on this build (tablet): no pawn search, no log. Drop any stale cache.
+		if (CachedPawn.IsValid() || Meshes.Num() > 0)
+		{
+			Invalidate();
+		}
+		return;
+	}
 	APawn* Pawn = World ? UGameplayStatics::GetPlayerPawn(World, 0) : nullptr;
 	if (!Pawn)
 	{
 		return;
 	}
 
-	bool bNeedResolve = CachedPawn.Get() != Pawn || Meshes.Num() == 0;
+	// A pawn with no hand meshes is re-searched at most once a second, not every frame.
+	const double Now = World->GetTimeSeconds();
+	bool bNeedResolve = CachedPawn.Get() != Pawn || (Meshes.Num() == 0 && Now >= NextEmptyResolveTime);
 	if (!bNeedResolve)
 	{
 		bNeedResolve = Meshes.ContainsByPredicate([](const TWeakObjectPtr<USkinnedMeshComponent>& M) { return !M.IsValid(); });
 	}
 	if (bNeedResolve)
 	{
+		if (CachedPawn.Get() != Pawn)
+		{
+			LastLoggedCount = -1;
+		}
 		Resolve(Pawn, MeshClassFilter);
+		NextEmptyResolveTime = Meshes.Num() == 0 ? Now + 1.0 : 0.0;
 	}
 
 	for (int32 i = 0; i < Meshes.Num(); ++i)
@@ -129,7 +146,12 @@ void FStereoButtonHandTracker::Resolve(APawn* Pawn, FName MeshClassFilter)
 		Used += FString::Printf(TEXT("%s%s:%s"), Used.IsEmpty() ? TEXT("") : TEXT(", "), *C.Mesh->GetName(), *C.Tip.ToString());
 	}
 
-	UE_LOG(LogStereoButtonHands, Log, TEXT("Fingertips resolved on %s: using %d [%s]; skipped %d non-'%s' rig(s) [%s]%s"),
-		*Pawn->GetName(), Meshes.Num(), *Used, Candidates.Num() - Meshes.Num(), *ClassFilter, *Skipped,
-		Meshes.Num() > 2 ? TEXT(" -- MORE THAN 2: widen FingertipMeshClassFilter or rely on FingertipMergeDistanceCm") : TEXT(""));
+	// Only when the count changes (or the pawn does) - a hand-less pawn must not log every search.
+	if (Meshes.Num() != LastLoggedCount)
+	{
+		LastLoggedCount = Meshes.Num();
+		UE_LOG(LogStereoButtonHands, Log, TEXT("Fingertips resolved on %s: using %d [%s]; skipped %d non-'%s' rig(s) [%s]%s"),
+			*Pawn->GetName(), Meshes.Num(), *Used, Candidates.Num() - Meshes.Num(), *ClassFilter, *Skipped,
+			Meshes.Num() > 2 ? TEXT(" -- MORE THAN 2: widen FingertipMeshClassFilter or rely on FingertipMergeDistanceCm") : TEXT(""));
+	}
 }

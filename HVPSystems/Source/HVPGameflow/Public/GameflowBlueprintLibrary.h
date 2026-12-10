@@ -4,6 +4,7 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "GameflowBlueprintLibrary.generated.h"
 
+class AGameflowConfigActor;
 class UGameflowControllerComponent;
 class UGameflowLevelBindingComponent;
 
@@ -48,6 +49,14 @@ public:
 	/** Every level-binding component currently in the world; empty if none are placed. Adds nothing. */
 	UFUNCTION(BlueprintPure, Category = "Gameflow", meta = (WorldContext = "WorldContextObject"))
 	static TArray<UGameflowLevelBindingComponent*> GetAllGameflowLevelBindings(const UObject* WorldContextObject);
+
+	// --- Paths ---
+
+	// --- Paths (starting and choosing paths is on UGameflowControllerComponent) ---
+
+	/** The first config actor in the world that has PathName among its Paths; null if none. */
+	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths", meta = (WorldContext = "WorldContextObject"))
+	static AGameflowConfigActor* FindGameflowConfigWithPath(const UObject* WorldContextObject, const FString& PathName);
 
 	// --- Hierarchical states ---
 

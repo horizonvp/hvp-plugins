@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameflowPath.h"
 #include "GameflowControllerComponent.generated.h"
 
 class UExitAuthorityList;
@@ -149,6 +150,73 @@ public:
 	/** Remaining branches of the block at the front of the queue, in order; empty otherwise. */
 	UFUNCTION(BlueprintPure, Category = "Gameflow")
 	TArray<FString> GetRemainingBranches() const;
+
+	// --- Paths (the queue a named path, a path asset or a path built in Blueprint supplies) ---
+
+	/**
+	 * Start a named path: replace the transition queue with its states, request the first, and make
+	 * it the active path, so a reload resumes it. Looked up on the Gameflow Config actors in the world
+	 * (their Paths, case-insensitive). False, with a log, if none has it or it has no states.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths")
+	bool StartPath(const FString& PathName);
+
+	/**
+	 * The named path Start Path would start, from the same place: the first Gameflow Config in the
+	 * world that has it (its Paths, case-insensitive). False, with Path
+	 * left empty, if none has it. Does not start anything or log.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths")
+	bool GetPath(const FString& PathName, FGameflowPath& Path) const;
+
+	/**
+	 * Start a path built in Blueprint (Make Gameflow Path) under PathName. No config actor needs to
+	 * know it: a copy is kept with the active path, so a reload resumes it like any other (its Reset
+	 * To Path, if set, is looked up on the config actor). An empty name becomes "Custom", with a
+	 * warning. False, with a log, for a path with no states.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths")
+	bool StartPathData(const FString& PathName, const FGameflowPath& Path);
+
+	/**
+	 * The path the app last started, kept across level loads (UGameflowPathSubsystem); empty before
+	 * any, or after Clear Active Path.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths")
+	FString GetActivePath() const;
+
+	/**
+	 * The active path's stored copy, when it was started as data (or set with Set Active
+	 * Path Data). False for a path remembered by name, or none.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Gameflow|Paths")
+	bool GetActivePathData(FGameflowPath& Path) const;
+
+	/**
+	 * Choose the path the next load of the map starts (with Resume Active Path), without starting it
+	 * now: call it before reopening the map to reset somewhere other than the current path's start.
+	 * The path's own Reset To Path still applies. Changes nothing in the running flow.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths")
+	void SetActivePath(const FString& PathName);
+
+	/** Set Active Path for a path that exists only as data. An empty name becomes "Custom". */
+	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths")
+	void SetActivePathData(const FString& PathName, const FGameflowPath& Path);
+
+	/**
+	 * Forget the active path, so the next load of the map starts its initial flow (the lobby) rather
+	 * than resuming the path. Changes nothing in the running flow.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Gameflow|Paths")
+	void ClearActivePath();
+
+	/**
+	 * Start a path's states as the transition queue and record it as the active path: by name only
+	 * when bRememberData is false (a path a config actor knows), or with a copy of the path when true
+	 * (a path that exists only as data). False, with a log, for a path with no states.
+	 */
+	bool StartPathQueue(const FString& PathName, const FGameflowPath& Path, bool bRememberData);
 
 	// --- Exit authorities ---
 

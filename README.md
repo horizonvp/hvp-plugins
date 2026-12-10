@@ -6,7 +6,8 @@ between projects by hand.
 
 | Plugin | What it is | Ships in builds | Content |
 |---|---|---|---|
-| `HVPSystems` | Runtime systems: AnimatedGameflow, CodeAnimation, HandGrab, and HVPText (letters drawn in one instanced batch per frame, with font tools in `Tools/HVPText`; no fonts shipped). Editor module with the gameflow smoke test, the state-rename commandlet and the HVPText automation tests. | yes | no |
+| `HVPSystems` | Runtime systems: AnimatedGameflow, CodeAnimation, HandGrab and HVPText (letters drawn in one instanced batch per frame, with font tools in `Tools/HVPText`; no fonts shipped). The universal base: depends on no other HVP plugin. Editor module with the gameflow smoke test, the state-rename commandlet and the HVPText automation tests. | yes | no |
+| `HVPNameEntry` | A pinch-the-letters name-entry actor built on HVPText and HandGrab. Editor module with its details order and the HVP.NameEntry automation tests. Depends on `HVPSystems`. | yes | no |
 | `HVPStereoButton` | Hand-pressable VR button drawn through a depth-composited stereo layer. | yes | yes |
 | `HVPEditor` | Stateless editor tools: naming conventions, graph select, palette generator, reference check, Package and Install to Headset (Android ASTC). Safe to enable or disable per project. | no | no |
 | `HVPPrimitiveData` | Named custom primitive data and per instance custom data: the Primitive Data Legend and Instance Data Legend assets, and the Set Named Primitive Data and Set Named Instance Data nodes (single, multiple, and a batch node for many instances in one call). Once a project uses a node its assets depend on the plugin, so it stays separate from `HVPEditor`. | three functions (the multiple nodes' single writes and the instance batch write) | no |

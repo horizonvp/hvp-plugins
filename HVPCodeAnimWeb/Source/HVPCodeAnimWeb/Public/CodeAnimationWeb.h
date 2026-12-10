@@ -107,8 +107,16 @@ public:
 	UPROPERTY()
 	FOnCodeAnimWebOutputChanged OnOutputChanged;
 
-	UPROPERTY(BlueprintAssignable, Category = "Code Animation Web")
-	FOnCodeAnimWebStateChanged OnStateChanged;
+	/**
+	 * For C++ listeners: fired by Set State as the Web heads for a new state (when the transition
+	 * begins, not when it arrives), with the states as plain values of the States enum.
+	 *
+	 * Blueprints use the Web Blueprint's own On State Changed instead, which the Web makes and keeps up
+	 * to date, fired at the same moment with the Web as its own class and both states typed as its
+	 * States enum.
+	 */
+	UPROPERTY()
+	FOnCodeAnimWebStateChanged OnStateChangedNative;
 
 	/**
 	 * Head for a state. Setting the state already being headed for does nothing. The Set Web State node
@@ -249,6 +257,10 @@ private:
 	UPROPERTY()
 	FName OutputsChangedEventName;
 
+	/** The Web Blueprint's On State Changed dispatcher, baked on compile like the others. */
+	UPROPERTY()
+	FName StateChangedEventName;
+
 #if WITH_EDITORONLY_DATA
 	UPROPERTY(Transient)
 	FInstancedPropertyBag OutputDefaults;
@@ -304,6 +316,9 @@ private:
 	void Publish(bool bBroadcastAll);
 	void UpdateTickEnabled();
 	void ApplyPendingState(double Now);
+
+	/** Fires the Web Blueprint's On State Changed and the C++ On State Changed Native. */
+	void BroadcastStateChanged(uint8 NewState, uint8 PreviousState);
 
 	/** Copies one output's value out of a pose (or the live variable) into memory of a matching property. */
 	void ReadOutput(FName Output, int32 Source, const FProperty* ValueProperty, void* ValueAddress) const;

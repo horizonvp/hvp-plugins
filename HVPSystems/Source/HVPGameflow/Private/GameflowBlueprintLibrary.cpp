@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
+#include "GameflowConfigActor.h"
 #include "GameFramework/WorldSettings.h"
 
 void UGameflowBlueprintLibrary::GetGameflowController(const UObject* WorldContextObject, UGameflowControllerComponent*& Controller)
@@ -87,6 +88,23 @@ UGameflowLevelBindingComponent* UGameflowBlueprintLibrary::FindOrAddLevelBinding
 	UE_LOG(LogHVPGameflow, Log, TEXT("GetGameflowLevelBinding: none placed in the world; added one to %s"),
 		*WorldSettings->GetName());
 	return Added;
+}
+
+AGameflowConfigActor* UGameflowBlueprintLibrary::FindGameflowConfigWithPath(const UObject* WorldContextObject, const FString& PathName)
+{
+	UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AGameflowConfigActor> It(World); It; ++It)
+	{
+		if (It->HasPath(PathName))
+		{
+			return *It;
+		}
+	}
+	return nullptr;
 }
 
 bool UGameflowBlueprintLibrary::IsStateWithin(const FString& State, const FString& Parent)

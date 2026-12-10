@@ -70,8 +70,6 @@ void UTextGrabBridge::SubmitGrabbables(const TArray<int32>& Letters)
 		return;
 	}
 
-	// Item indices are about to mean different letters. Keep holding letters that stay
-	// submitted; HandGrab only knows items by index, so the rest are let go.
 	TArray<int32> NewGrabbables;
 	for (int32 Letter : Letters)
 	{
@@ -80,9 +78,48 @@ void UTextGrabBridge::SubmitGrabbables(const TArray<int32>& Letters)
 			NewGrabbables.AddUnique(Letter);
 		}
 	}
-	if (NewGrabbables != Grabbables)
+
+	// HandGrab knows items only by index. While a hand holds one of ours, letters that stay submitted
+	// keep their indices (so the hold carries on through a resubmission, e.g. a letter added
+	// elsewhere), letters no longer submitted are retired in place and let go, and new letters are
+	// appended. With nothing held, the list is simply replaced.
+	bool bAnyHeld = false;
+	for (int32 Item = 0; Item < Grabbables.Num() && !bAnyHeld; ++Item)
 	{
-		Grab->ReleaseItems(this);
+		bAnyHeld = Grabbables[Item] != INDEX_NONE && Grab->IsItemHeld(this, Item);
+	}
+	if (bAnyHeld)
+	{
+		const TSet<int32> Wanted(NewGrabbables);
+		TSet<int32> Kept;
+		TArray<int32> Stable;
+		Stable.Reserve(Grabbables.Num() + NewGrabbables.Num());
+		for (int32 Item = 0; Item < Grabbables.Num(); ++Item)
+		{
+			const int32 Letter = Grabbables[Item];
+			if (Letter != INDEX_NONE && Wanted.Contains(Letter))
+			{
+				Stable.Add(Letter);
+				Kept.Add(Letter);
+			}
+			else
+			{
+				Grab->ForceReleaseItem(this, Item);
+				Stable.Add(INDEX_NONE);
+			}
+		}
+		for (int32 Letter : NewGrabbables)
+		{
+			if (!Kept.Contains(Letter))
+			{
+				Stable.Add(Letter);
+			}
+		}
+		NewGrabbables = MoveTemp(Stable);
+	}
+	else if (NewGrabbables != Grabbables)
+	{
+		Grab->ReleaseItems(this);  // hovers name items by index too
 	}
 
 	Bind(true);

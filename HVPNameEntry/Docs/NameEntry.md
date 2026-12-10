@@ -1,9 +1,10 @@
-# Name Entry (HVPSystems)
+# Name Entry (HVPNameEntry)
 
-`ANameEntryActor` (module `HVPNameEntry`) is a name-entry actor drawn with [HVPText](HVPText.md).
+`ANameEntryActor` (module `HVPNameEntry`) is a name-entry actor drawn with [HVPText](../../HVPSystems/Docs/HVPText.md).
 It has a QWERTY keyboard of letters on one panel and an entry bar on another, above it. Hands pinch
-letters off the keyboard through HVPText's grab bridge and [HandGrab](HandGrab.md). The actor
-depends only on HVPSystems' own modules and the engine.
+letters off the keyboard through HVPText's grab bridge and [HandGrab](../../HVPSystems/Docs/HandGrab.md). The actor
+is its own plugin, so HVPSystems stays free of it; it depends only on HVPSystems' modules and the engine,
+and its .uplugin declares HVPSystems.
 
 ## How it plays
 
@@ -88,7 +89,7 @@ to a new width. Each actor uses two HVPText groups: letters, and phantoms.
 
 ## Tests
 
-`HVP.NameEntry` (HVPSystemsEditor) covers typing through the API, spaces, the bar growing without
+`HVP.NameEntry` (HVPNameEntryEditor) covers typing through the API, spaces, the bar growing without
 moving its letters, the drop reach and its hysteresis, pinching letters off keys and
 regrowing them, dropping into and moving within the bar, letters merging home, `MaxLength`,
 `ClearName`, and Hide/Show.

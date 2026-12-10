@@ -1,0 +1,35 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "1.4.0",
+	"FriendlyName": "HVP Name Entry",
+	"Description": "A pinch-the-letters name-entry actor: a keyboard of HVPText letters that hands pinch off their keys (HandGrab, through HVPText's grab bridge) and drop into an entry bar. Built on HVPSystems; the editor module carries the actor's details order and the HVP.NameEntry automation tests.",
+	"Category": "HVP",
+	"CreatedBy": "Horizon VP",
+	"CreatedByURL": "https://horizonvp.com",
+	"DocsURL": "",
+	"MarketplaceURL": "",
+	"SupportURL": "",
+	"CanContainContent": false,
+	"IsBetaVersion": false,
+	"IsExperimentalVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "HVPNameEntry",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
+			"Name": "HVPNameEntryEditor",
+			"Type": "Editor",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "HVPSystems",
+			"Enabled": true
+		}
+	]
+}

@@ -23,6 +23,9 @@ public class HVPSystemsEditor : ModuleRules
 			"HVPCodeAnimation",
 			// The HVP.Text automation tests, and Make HVPText Font.
 			"HVPText",
+			// The Shaped Volume component's details order, and the HVP.ShapedVolume automation tests.
+			"HVPShapedVolume",
+			"PropertyEditor",
 			// Make HVPText Font: a Font Face context menu entry, its dialog, and the font tools it runs.
 			"ContentBrowser",
 			"Json",

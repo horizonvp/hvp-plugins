@@ -6,7 +6,7 @@ between projects by hand.
 
 | Plugin | What it is | Ships in builds | Content |
 |---|---|---|---|
-| `HVPSystems` | Runtime systems: AnimatedGameflow, CodeAnimation, HandGrab and HVPText (letters drawn in one instanced batch per frame, with font tools in `Tools/HVPText`; no fonts shipped). The universal base: depends on no other HVP plugin. Editor module with the gameflow smoke test, the state-rename commandlet and the HVPText automation tests. | yes | no |
+| `HVPSystems` | Runtime systems: AnimatedGameflow, CodeAnimation, HandGrab, HVPText (letters drawn in one instanced batch per frame, with font tools in `Tools/HVPText`; no fonts shipped) and Shaped Volumes (editable box, curved box and sphere layout zones with segments and point scattering). The universal base: depends on no other HVP plugin. Editor module with the gameflow smoke test, the state-rename commandlet, the Shaped Volume details order and the HVPText and Shaped Volume automation tests. | yes | no |
 | `HVPNameEntry` | A pinch-the-letters name-entry actor built on HVPText and HandGrab. Editor module with its details order and the HVP.NameEntry automation tests. Depends on `HVPSystems`. | yes | no |
 | `HVPStereoButton` | Hand-pressable VR button drawn through a depth-composited stereo layer. | yes | yes |
 | `HVPEditor` | Stateless editor tools: naming conventions, graph select, palette generator, reference check, Package and Install to Headset (Android ASTC). Safe to enable or disable per project. | no | no |

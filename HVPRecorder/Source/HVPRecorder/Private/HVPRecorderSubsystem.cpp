@@ -12,6 +12,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "HVPRecorderMediaClock.h"
 #include "HVPRecorderPrivate.h"
 #include "HVPRecorderSettings.h"
 #include "HVPRecorderTake.h"
@@ -378,6 +379,10 @@ void UHVPRecorderSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		bCommandLineQuit = FParse::Param(CommandLine, TEXT("HVPRecordQuit"));
 		bCommandLineSyncTest = FParse::Param(CommandLine, TEXT("HVPRecordSyncTest"));
 	}
+	if (FParse::Value(CommandLine, TEXT("HVPPlayScript="), PlayScript))
+	{
+		UE_LOG(LogHVPRecorder, Display, TEXT("Play script: %s"), *PlayScript);
+	}
 	if (FParse::Value(CommandLine, TEXT("HVPRecordStatus="), StatusFile))
 	{
 		StatusFile = FPaths::ConvertRelativePathToFull(StatusFile);
@@ -398,6 +403,7 @@ void UHVPRecorderSubsystem::Deinitialize()
 		WriteStatus(LastError.IsEmpty() ? TEXT("stopped") : TEXT("failed"));
 	}
 	SyncTest.Reset();
+	MediaClock.Reset();
 	FCoreDelegates::OnEndFrame.Remove(EndFrameHandle);
 	FCoreDelegates::OnEnginePreExit.Remove(PreExitHandle);
 	FrameHook.Reset();
@@ -489,6 +495,10 @@ void UHVPRecorderSubsystem::RunSyncTest(float Seconds, float Interval)
 void UHVPRecorderSubsystem::BeginFrame()
 {
 	DetectOffline();
+	if (MediaClock)
+	{
+		MediaClock->Tick(FrameSeconds);
+	}
 	TickCommandLineTake();
 	// Offline, a take waits for the sound renderer to be running and aligned (EndFrame), or its first frames
 	// would have no sound and everything after would be early.
@@ -580,6 +590,7 @@ void UHVPRecorderSubsystem::DetectOffline()
 	PrevUnfocusedVolume = FApp::GetUnfocusedVolumeMultiplier();
 	FApp::SetUnfocusedVolumeMultiplier(1.f);
 	ApplyClock(true);
+	MediaClock = MakeUnique<FHVPRecorderMediaClock>();
 
 	const int32 BufferFrames = Mixer->GetBufferLength();
 	const int32 Rate = FMath::RoundToInt(Mixer->GetSampleRate());
@@ -833,6 +844,7 @@ void UHVPRecorderSubsystem::WriteStatus(const TCHAR* State)
 	const TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
 	Json->SetStringField(TEXT("state"), StatusState);
 	Json->SetStringField(TEXT("file"), StatusTakeFile);
+	Json->SetStringField(TEXT("playScript"), PlayScript);
 	Json->SetStringField(TEXT("error"), LastError);
 	Json->SetNumberField(TEXT("takeSeconds"), StatusTakeSeconds);
 	Json->SetNumberField(TEXT("frames"), double(StatusFrames));

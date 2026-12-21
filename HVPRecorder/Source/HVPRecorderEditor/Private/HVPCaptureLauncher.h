@@ -36,6 +36,8 @@ struct FHVPCapture
 	double WallSeconds = 0.0;
 	int64 Frames = 0;
 	bool bSound = false;
+	/** How it was played (Project Settings > HVP Recorder > Play Scripts), if that was picked. */
+	FString PlayScript;
 	FString Error;
 
 	/** Launched by this editor: its process. */
@@ -61,10 +63,13 @@ public:
 
 	/** False, and why, if a capture can't be launched as things are set. */
 	bool CanLaunch(FText* OutWhy = nullptr) const;
-	/** Launches one: Name for its folder and video, StopAfterSeconds the take's limit (0: none). */
-	bool Launch(const FString& Name, float StopAfterSeconds, FText& OutError);
+	/**
+	 * Launches one: Name for its folder and video, StopAfterSeconds the take's limit (0: none), PlayScript one of the
+	 * project's Play Scripts (empty: the first, if there are any).
+	 */
+	bool Launch(const FString& Name, float StopAfterSeconds, const FString& PlayScript, FText& OutError);
 	/** The game command line a launch would use, for a given folder (shown, and saved beside each take). */
-	FString MakeCommandLine(const FString& Folder, const FString& Name, float StopAfterSeconds) const;
+	FString MakeCommandLine(const FString& Folder, const FString& Name, float StopAfterSeconds, const FString& PlayScript) const;
 
 	/** Asks a running capture to end its take now; it's written out as usual. */
 	void Stop(const TSharedPtr<FHVPCapture>& Capture);

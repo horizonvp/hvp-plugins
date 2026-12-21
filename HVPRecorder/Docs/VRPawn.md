@@ -186,6 +186,24 @@ TimeoutSeconds=900.000000
    - The video, for how the hands look.
 6. **Check sync once** (see "Checking sync" in [Recorder.md](Recorder.md)).
 
+## Making it comfortable to watch
+
+Movement that feels like nothing in a headset can be queasy on a flat screen. LenovoAILibrary's
+auto-player (`Source/LenovoAILibrary/Capture/AILCaptureDriver`) moves like this:
+
+- **The head goes part of the way.** The eyes do the rest: 45% of the angle sideways, 22% up or down.
+  More (60%) for a movie or title, which draws the eye: the head comes up to look at it.
+- **Slowly.** At most 15 degrees a second, smoothed twice so it starts and stops gently.
+- **Ahead of the hands.** The head sets off for a button or a book, and the hand follows 0.8 s later
+  while the head is still turning. As the fingers close on a book, the head is already turning to
+  where it goes.
+- **Hands on minimum-jerk paths,** taking longer the further they go (1 to 2.4 s). A hand finishes
+  setting a book down even though the slot has already taken it.
+- **Hands at rest go with the body,** which turns less than the head, and drift a little.
+- **A wider view from further back:** 110 degrees, 30 cm behind where the player stands.
+
+`-AILCaptureViewLog=1` writes where the view and hands were each frame, to measure all this.
+
 ## Gotchas
 
 - **Tips that aren't bones.** LenovoXIQ's `RealHand_R` has 20 bones and no tip bones, so the
@@ -200,7 +218,7 @@ TimeoutSeconds=900.000000
   values come out slightly negative, because the reference pose is nearly flat, and the hands still
   look right. On a new pawn, look at the hands in a test capture. If the fingers curl backwards, the
   palm direction needs flipping.
-- **Wall-clock code.** Media Framework video, and anything that reads real time, doesn't run on the
+- **Wall-clock code.** Movie sound, and anything that reads real time, doesn't run on the
   recorder's fixed clock (see "What still runs on the wall clock" in [Recorder.md](Recorder.md)).
 - **Tablet builds.** LenovoXIQ gates on the platform, which already keeps the auto-player off the
   Android tablet build. A project with a Windows tablet build may want HVPTablet's

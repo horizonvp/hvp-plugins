@@ -68,7 +68,7 @@ The sound card's clock can't be lined up with frames.
 
    ```
    UnrealEditor.exe <Project>.uproject [Map] -game -RenderOffScreen -DeterministicAudio
-       -ResX=1920 -ResY=1080 -ForceRes -windowed -unattended -AbsLog=<take folder>\game.log
+       -EnablePlugins=ElectraPlayer -ResX=1920 -ResY=1080 -ForceRes -windowed -unattended -AbsLog=<take folder>\game.log
        <how to start a take, step 5>
    ```
 
@@ -85,6 +85,8 @@ The sound card's clock can't be lined up with frames.
 
    A driver that knows when the gameplay is over should stop the take (step 5). Otherwise the take
    runs until Timeout Seconds.
+
+   If there's more than one way to play it, name them in Play Scripts (see "Play scripts" below).
 
 5. **Start and stop takes**, whichever way suits the driver:
 
@@ -117,7 +119,8 @@ The sound card's clock can't be lined up with frames.
 
 **Window > HVP Recorder** (or the `HVPCapture.Window` console command) opens a panel with two parts.
 
-- **Background capture.** Give the capture a name and a limit, then press **Launch**. The panel
+- **Background capture.** Give the capture a name and a limit, pick a play script if the project
+  has any, then press **Launch**. The panel
   shows what it will launch (size, frame rate, sound, map, scripts), with a button to the settings.
   The game starts as a process of its own, off screen and below normal priority, so the editor stays
   free. It quits when the take ends: when the driver stops it, or at the limit.
@@ -153,7 +156,7 @@ them once they've finished.
 
 The same actions are available as console commands, which also work in `-ExecCmds`:
 
-- `HVPCapture.Launch [Name] [Seconds]`
+- `HVPCapture.Launch [Name] [Seconds] [Play Script]`
 - `HVPCapture.List`
 - `HVPCapture.Stop <Name>`
 - `HVPCapture.Delete <Name>`
@@ -168,7 +171,7 @@ writes the file to a temporary name and then moves it into place, so a reader ne
 half-written file. It looks like this:
 
 ```json
-{ "state": "recording", "file": ".../Name.mp4", "error": "", "takeSeconds": 41.2, "frames": 1236,
+{ "state": "recording", "file": ".../Name.mp4", "playScript": "", "error": "", "takeSeconds": 41.2, "frames": 1236,
   "fps": 30, "wallSeconds": 17.9, "sound": true, "updated": "2026-12-21T14:02:11.123Z" }
 ```
 
@@ -181,13 +184,54 @@ half-written file. It looks like this:
 A file with the same name and the extension `.stop` (`capture.stop` beside `capture.json`) asks the
 game to end its take. The game checks for it four times a second and deletes it once seen.
 
+### Play scripts
+
+A project can be played in more than one way: another module, another route through it, another view.
+List their names in Project Settings > Plugins > HVP Recorder > **Play Scripts**, and Window > HVP
+Recorder gets a dropdown to pick one for each capture. With none listed there's no dropdown.
+
+They're only names. The one picked is passed to the game (`-HVPPlayScript=<name>`), and whatever
+plays the project reads it and does as it likes with it:
+
+| From | Read it with |
+|---|---|
+| Blueprint | Get HVP Recorder, then Get Play Script |
+| Python | `unreal.HVPRecorderSubsystem.get().get_play_script()` |
+| C++ | `UHVPRecorderSubsystem::Get()->GetPlayScript()` |
+
+It's empty if the game was launched without one, so give that a sensible meaning too. The first in
+the list is used until another is picked. In LenovoAILibrary, `Tools/Capture/ail_capture.py` keeps a
+table of what each one changes.
+
+### Movies
+
+Media Framework movies stay in step with the game. The engine moves a silent movie on by the game's
+own time step, and before each frame the recorder waits until the movie has decoded what that frame
+may show. The game still runs as fast as it can.
+
+That needs a player that decodes ahead, which Electra does and WMF doesn't, so captures are launched
+with `-EnablePlugins=ElectraPlayer`. It applies to that process only: the project's builds, and the
+editor, keep the players they have. Add it when launching a capture some other way.
+
+A movie on another player, or one whose audio track is playing, can't be driven this way. The game
+is then held to real time while it plays, and the take records no faster than that.
+
+The log says which it was for each movie, and how closely it kept to the clock:
+
+```
+Movie Intro.mp4 (ElectraPlayer): on the game's clock
+Movie Intro.mp4 done after 16.10 s: never more than 0.050 s from the game's clock; waited 0.17 s for it to decode
+```
+
+In LenovoAILibrary, 28 plays of seven 24 fps HEVC movies in one take stayed within 0.05 s (about a
+movie frame), but for one that was 0.15 s off for a moment.
+
 ### What still runs on the wall clock
 
 The recorder can't fix these. Keep them out of takes or accept them:
 
-- **Media Framework playback** (Media Player, Electra, WMF). Video and its sound decode in real
-  time, so offline they play at the wrong speed. An image sequence or a Sequencer media track on
-  game time avoids this.
+- **The sound of Media Framework movies.** It's missing from takes, whichever player is used. The
+  picture is fine (see "Movies" below). Play the sound as an ordinary sound asset instead.
 - Anything that reads real time: `FPlatformTime`, `FDateTime::Now()`, Python's `time`, network
   timeouts.
 - A game that branches on frame rate or frame time.
@@ -228,6 +272,7 @@ still racing the wall clock.
 |---|---|
 | `-DeterministicAudio` | Offline mode: fixed game clock, and sound mixed in step (an engine switch the recorder builds on). |
 | `-RenderOffScreen` | No window (an engine switch). |
+| `-EnablePlugins=ElectraPlayer` | The movie player that can keep to the game's clock, for this process only (an engine switch; see "Movies"). |
 | `-HVPRecord[=<file>]` | A take from when the first world begins play. Without a file, a timestamped name. |
 | `-HVPRecordDelay=<s>` | Game seconds to wait first. |
 | `-HVPRecordSeconds=<s>` | Length of the take. |
@@ -235,6 +280,7 @@ still racing the wall clock.
 | `-HVPRecordSyncTest` | Flash and beep through the take. |
 | `-HVPRecordFPS=<n>` | Same as `hvp.Record.FPS`, set early enough to size the mixer's buffers. |
 | `-HVPRecordFFmpeg=<exe>` | Same as `hvp.Record.FFmpeg`. |
+| `-HVPPlayScript=<name>` | Which way to play the game (see "Play scripts"). |
 | `-HVPRecordStatus=<file.json>` | Report the take's progress in this file, and end it when `<file>.stop` appears (see "The status file"). |
 
 **Project Settings > Plugins > HVP Recorder** (`Config/DefaultHVPRecorder.ini`)
@@ -258,6 +304,7 @@ switches override them. The Launch settings are what Window > HVP Recorder launc
 | Launch: No HMD | on | `-nohmd`, so a VR pawn uses its desktop camera. |
 | Launch: Startup Commands | (none) | Console commands run once the game starts (`-ExecCmds`). A command can't contain a comma. |
 | Launch: Python Startup Scripts | (none) | Scripts run as the game starts. They need the Python Editor Script Plugin. |
+| Launch: Play Scripts | (none) | The ways the project can be played, by name (see "Play scripts"). |
 | Launch: Extra Arguments | (none) | Anything else for the game's command line. |
 | Launch: Below Normal Priority | on | Keeps the editor responsive. The take comes out the same, but takes longer to record. |
 | Launch: Notify When Done | on | A notification when a capture ends. |
@@ -271,16 +318,17 @@ switches override them. The Launch settings are what Window > HVP Recorder launc
 | `hvp.Record.FFmpeg` | (PATH) | ffmpeg.exe to use. |
 | `hvp.Record.VideoArgs` | `-c:v libx264 -preset veryfast -crf 17 -pix_fmt yuv420p` | ffmpeg's video output options. |
 | `hvp.Record.AudioOffsetMs` | 0 | Moves the sound later (positive) or earlier when it's muxed in. |
+| `hvp.Record.MediaClock` | 2 | Offline, how movies are kept in step. 2: on the game's clock where the player allows it, else as 1. 1: the game is held to real time while a movie plays. 0: neither. |
 | `hvp.Record.KeepParts` | 0 | Keep the video-only file, the WAV and ffmpeg's logs beside the take. |
 
 **Console commands, in the game:** `HVPRecord.Start [file]`, `HVPRecord.Stop`,
 `HVPRecord.Mark <label>`, `HVPRecord.SyncTest [seconds] [interval]`.
 
-**Console commands, in the editor:** `HVPCapture.Launch [Name] [Seconds]`, `HVPCapture.List`,
+**Console commands, in the editor:** `HVPCapture.Launch [Name] [Seconds] [Play Script]`, `HVPCapture.List`,
 `HVPCapture.Stop <Name>`, `HVPCapture.Delete <Name>`, `HVPCapture.Window`.
 
 **Subsystem** (`UHVPRecorderSubsystem`, an engine subsystem, reached with Get HVP Recorder): Start Recording, Stop Recording, Is
-Recording, Is Offline, Get Take Seconds, Get Clock Seconds, Add Marker, Get Last File, Run Sync
+Recording, Is Offline, Get Play Script, Get Take Seconds, Get Clock Seconds, Add Marker, Get Last File, Run Sync
 Test, and the On Recording Finished event (succeeded, file).
 
 **Output:** `<take>.mp4` (H.264 and AAC), plus `<take>.markers.txt` if any markers were added.

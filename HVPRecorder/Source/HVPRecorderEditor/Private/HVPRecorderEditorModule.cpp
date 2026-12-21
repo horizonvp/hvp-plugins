@@ -126,7 +126,7 @@ private:
 	{
 		Commands.Add(IConsoleManager::Get().RegisterConsoleCommand(
 			TEXT("HVPCapture.Launch"),
-			TEXT("HVPCapture.Launch [Name] [Seconds]: launches a background capture with Project Settings > Plugins > HVP Recorder, as Window > HVP Recorder does. Seconds limits the take (default: Timeout Seconds; 0: none)."),
+			TEXT("HVPCapture.Launch [Name] [Seconds] [Play Script]: launches a background capture with Project Settings > Plugins > HVP Recorder, as Window > HVP Recorder does. Seconds limits the take (default: Timeout Seconds; 0: none). Play Script is one of the project's (default: the first)."),
 			FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args)
 			{
 				const FString Name = Args.Num() > 0 ? Args[0] : FString(TEXT("Capture"));
@@ -135,8 +135,14 @@ private:
 				{
 					LexFromString(Seconds, *Args[1]);
 				}
+				// The rest of the line: a play script's name may have spaces.
+				FString PlayScript;
+				for (int32 Index = 2; Index < Args.Num(); ++Index)
+				{
+					PlayScript += (Index > 2 ? TEXT(" ") : TEXT("")) + Args[Index];
+				}
 				FText Error;
-				if (!FHVPCaptureLauncher::Get().Launch(Name, Seconds, Error))
+				if (!FHVPCaptureLauncher::Get().Launch(Name, Seconds, PlayScript.TrimQuotes(), Error))
 				{
 					UE_LOG(LogHVPRecorderEditor, Error, TEXT("Couldn't launch a capture: %s"), *Error.ToString());
 					return;

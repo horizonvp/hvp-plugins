@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "0.1.0",
+	"VersionName": "0.2.0",
 	"FriendlyName": "HVP Recorder",
 	"Description": "Records the game's own frames and sound to an MP4 in the background: no window, no screen capture, no sound card. Launched with -DeterministicAudio, the session runs on a fixed game clock and the sound is mixed a frame at a time in step with it, so takes are in sync by construction. Win64, not in Shipping builds.",
 	"Category": "HVP",

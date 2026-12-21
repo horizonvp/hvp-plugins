@@ -97,6 +97,14 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Launch", meta = (FilePathFilter = "py", RelativeToGameDir))
 	TArray<FFilePath> PythonStartupScripts;
 
+	/**
+	 * The ways this project can be played for a capture, by name: Window > HVP Recorder offers them, the first unless
+	 * another's picked. The name is passed on to the game (-HVPPlayScript), and whatever plays it there reads it with
+	 * the recorder's Get Play Script and decides what it means. Empty: there's just the one way.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Launch")
+	TArray<FString> PlayScripts;
+
 	/** Anything else for the game's command line. */
 	UPROPERTY(config, EditAnywhere, Category = "Launch")
 	FString ExtraArguments;
@@ -115,6 +123,8 @@ public:
 
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 
+	/** Play Scripts, tidied: no blanks, no repeats. */
+	TArray<FString> GetPlayScripts() const;
 	/** Output Folder, absolute. */
 	FString GetOutputFolder() const;
 	/** FFmpeg, absolute, or empty. */

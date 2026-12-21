@@ -11,6 +11,7 @@
 #include "Styling/StyleColors.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SComboBox.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Input/SSpinBox.h"
 #include "Widgets/Layout/SBorder.h"
@@ -178,7 +179,12 @@ public:
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(STextBlock)
-					.Text_Lambda([Item]() { return HVPCaptureText::Status(*Item); })
+					.Text_Lambda([Item]()
+					{
+						const FText Status = HVPCaptureText::Status(*Item);
+						return Item->PlayScript.IsEmpty() ? Status
+							: FText::Format(LOCTEXT("ScriptAndStatus", "{0}: {1}"), FText::FromString(Item->PlayScript), Status);
+					})
 					.ToolTipText_Lambda([Item]() { return HVPCaptureText::Status(*Item); })
 					.ColorAndOpacity_Lambda([Item]()
 					{
@@ -247,6 +253,8 @@ void SHVPRecorderPanel::Construct(const FArguments& InArgs)
 {
 	CaptureName = TEXT("Capture");
 	GConfig->GetString(PrefsSection, TEXT("CaptureName"), CaptureName, GEditorPerProjectIni);
+	GConfig->GetString(PrefsSection, TEXT("PlayScript"), PickedPlayScript, GEditorPerProjectIni);
+	SyncPlayScripts();
 	StopAfterSeconds = UHVPRecorderSettings::Get()->TimeoutSeconds;
 
 	Launcher().Refresh(true);
@@ -292,6 +300,34 @@ TSharedRef<SWidget> SHVPRecorderPanel::MakeLaunchSection()
 				.Text_Lambda([this]() { return FText::FromString(CaptureName); })
 				.ToolTipText(LOCTEXT("NameTip", "The capture's name: its folder is <Name>-<date>-<time>, and its video <Name>.mp4."))
 				.OnTextChanged_Lambda([this](const FText& Text) { CaptureName = Text.ToString(); })
+			]
+			// Only for a project with more than one way to play it.
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 12.f, 0.f)
+			[
+				SNew(SHorizontalBox)
+				.Visibility_Lambda([this]() { return GetPlayScript().IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)
+				[
+					Label(LOCTEXT("PlayScriptLabel", "Play script:"))
+				]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[
+					SNew(SComboBox<TSharedPtr<FString>>)
+					.OptionsSource(&PlayScripts)
+					.ToolTipText(LOCTEXT("PlayScriptTip", "How the game is played for the capture. The list is Play Scripts in the settings; what each does is up to the project."))
+					.OnComboBoxOpening(this, &SHVPRecorderPanel::SyncPlayScripts)
+					.OnGenerateWidget_Lambda([](TSharedPtr<FString> Option) { return SNew(STextBlock).Text(FText::FromString(*Option)); })
+					.OnSelectionChanged_Lambda([this](TSharedPtr<FString> Option, ESelectInfo::Type)
+					{
+						if (Option)
+						{
+							PickedPlayScript = *Option;
+						}
+					})
+					[
+						SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(GetPlayScript()); })
+					]
+				]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 6.f, 0.f)
 			[
@@ -511,6 +547,21 @@ FText SHVPRecorderPanel::GetSummary() const
 		Settings->bRecordSound ? LOCTEXT("WithSound", "with sound") : LOCTEXT("VideoOnly", "video only"), Map, FText::FromString(Extras));
 }
 
+FString SHVPRecorderPanel::GetPlayScript() const
+{
+	const TArray<FString> Names = UHVPRecorderSettings::Get()->GetPlayScripts();
+	return Names.Contains(PickedPlayScript) ? PickedPlayScript : Names.IsEmpty() ? FString() : Names[0];
+}
+
+void SHVPRecorderPanel::SyncPlayScripts()
+{
+	PlayScripts.Reset();
+	for (const FString& Name : UHVPRecorderSettings::Get()->GetPlayScripts())
+	{
+		PlayScripts.Add(MakeShared<FString>(Name));
+	}
+}
+
 void SHVPRecorderPanel::SyncItems()
 {
 	Items = Launcher().GetCaptures();
@@ -534,8 +585,9 @@ EActiveTimerReturnType SHVPRecorderPanel::OnTimer(double InCurrentTime, float In
 FReply SHVPRecorderPanel::OnLaunch()
 {
 	GConfig->SetString(PrefsSection, TEXT("CaptureName"), *CaptureName, GEditorPerProjectIni);
+	GConfig->SetString(PrefsSection, TEXT("PlayScript"), *GetPlayScript(), GEditorPerProjectIni);
 	FText Error;
-	if (Launcher().Launch(CaptureName, StopAfterSeconds, Error))
+	if (Launcher().Launch(CaptureName, StopAfterSeconds, GetPlayScript(), Error))
 	{
 		Message = FText::Format(LOCTEXT("Launched", "Launched {0}."), FText::FromString(Launcher().GetCaptures().IsEmpty() ? CaptureName : Launcher().GetCaptures()[0]->Name));
 		bMessageIsError = false;

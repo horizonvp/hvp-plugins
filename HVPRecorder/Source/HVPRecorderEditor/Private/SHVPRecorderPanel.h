@@ -29,9 +29,14 @@ private:
 	FReply OnLaunch();
 	FReply OnDelete(FCapturePtr Capture);
 	FText GetSummary() const;
+	/** The play script to launch with: the one picked, if the project still has it, else its first. Empty if it has none. */
+	FString GetPlayScript() const;
+	void SyncPlayScripts();
 	void SyncItems();
 
 	FString CaptureName;
+	FString PickedPlayScript;
+	TArray<TSharedPtr<FString>> PlayScripts;
 	float StopAfterSeconds = 600.f;
 	FText Message;
 	bool bMessageIsError = false;

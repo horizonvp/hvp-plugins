@@ -6,6 +6,7 @@
 
 class FHVPRecorderTake;
 class FHVPRecorderSyncTest;
+class FHVPRecorderMediaClock;
 struct FHVPRecorderFrameHook;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FHVPRecorderFinished, bool, bSucceeded, const FString&, File);
@@ -77,6 +78,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "HVP Recorder")
 	double GetClockSeconds() const;
 
+	/**
+	 * Which way to play the game for this capture: the play script picked in Window > HVP Recorder
+	 * (-HVPPlayScript=<name>), one of the project's Play Scripts. Empty if none was. What it means is up to whatever
+	 * plays the game.
+	 */
+	UFUNCTION(BlueprintPure, Category = "HVP Recorder")
+	FString GetPlayScript() const { return PlayScript; }
+
 	/** Notes a moment of the take: a line "<seconds><tab><label>" in <take>.markers.txt, for cutting later. */
 	UFUNCTION(BlueprintCallable, Category = "HVP Recorder")
 	void AddMarker(const FString& Label, double TakeSeconds = -1.0);
@@ -131,6 +140,8 @@ private:
 	TUniquePtr<FHVPRecorderFrameHook> FrameHook;
 	TUniquePtr<FHVPRecorderTake> Take;
 	TUniquePtr<FHVPRecorderSyncTest> SyncTest;
+	/** Offline: keeps Media Framework movies in step with the game. */
+	TUniquePtr<FHVPRecorderMediaClock> MediaClock;
 	FDelegateHandle EndFrameHandle;
 	FDelegateHandle PreExitHandle;
 
@@ -160,6 +171,9 @@ private:
 	double CommandLineSeconds = 0.0;
 	double CommandLineStartClock = -1.0;
 	FString CommandLineFile;
+
+	/** -HVPPlayScript. */
+	FString PlayScript;
 
 	/** -HVPRecordStatus. */
 	FString StatusFile;

@@ -30,6 +30,8 @@ public class HVPRecorder : ModuleRules
 			"AudioMixer", "AudioMixerCore",
 			// -DeterministicAudio's renderer, which the recorder drives a frame at a time.
 			"NonRealtimeAudioRenderer",
+			// FHVPRecorderMediaClock: movies kept on the game clock.
+			"Media", "MediaAssets", "MediaUtils",
 			// The status file a launcher reads (-HVPRecordStatus).
 			"Json",
 		});

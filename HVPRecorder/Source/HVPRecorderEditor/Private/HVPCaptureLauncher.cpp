@@ -307,7 +307,7 @@ bool FHVPCaptureLauncher::CanLaunch(FText* OutWhy) const
 	return true;
 }
 
-FString FHVPCaptureLauncher::MakeCommandLine(const FString& Folder, const FString& Name, float StopAfterSeconds) const
+FString FHVPCaptureLauncher::MakeCommandLine(const FString& Folder, const FString& Name, float StopAfterSeconds, const FString& PlayScript) const
 {
 	const UHVPRecorderSettings* Settings = UHVPRecorderSettings::Get();
 	TArray<FString> Args;
@@ -323,6 +323,8 @@ FString FHVPCaptureLauncher::MakeCommandLine(const FString& Folder, const FStrin
 	if (Settings->bRecordSound)
 	{
 		Args.Add(TEXT("-DeterministicAudio"));
+		// The player that can follow the game's clock (see FHVPRecorderMediaClock), for this process only.
+		Args.Add(TEXT("-EnablePlugins=ElectraPlayer"));
 	}
 	if (Settings->bNoHMD)
 	{
@@ -341,6 +343,10 @@ FString FHVPCaptureLauncher::MakeCommandLine(const FString& Folder, const FStrin
 	if (StopAfterSeconds > 0.f)
 	{
 		Args.Add(FString::Printf(TEXT("-HVPRecordSeconds=%g"), StopAfterSeconds));
+	}
+	if (!PlayScript.IsEmpty())
+	{
+		Args.Add(TEXT("-HVPPlayScript=") + Quoted(PlayScript));
 	}
 	TArray<FString> Commands;
 	for (const FString& Command : Settings->StartupCommands)
@@ -369,13 +375,27 @@ FString FHVPCaptureLauncher::MakeCommandLine(const FString& Folder, const FStrin
 	return FString::Join(Args, TEXT(" "));
 }
 
-bool FHVPCaptureLauncher::Launch(const FString& InName, float StopAfterSeconds, FText& OutError)
+bool FHVPCaptureLauncher::Launch(const FString& InName, float StopAfterSeconds, const FString& InPlayScript, FText& OutError)
 {
 	FText Why;
 	if (!CanLaunch(&Why))
 	{
 		OutError = Why;
 		return false;
+	}
+	const TArray<FString> PlayScripts = UHVPRecorderSettings::Get()->GetPlayScripts();
+	FString PlayScript = PlayScripts.IsEmpty() ? FString() : PlayScripts[0];
+	if (!InPlayScript.IsEmpty())
+	{
+		// Spelled as in the settings, however it was typed.
+		const FString* Known = PlayScripts.FindByPredicate([&InPlayScript](const FString& Each) { return Each.Equals(InPlayScript, ESearchCase::IgnoreCase); });
+		if (!Known)
+		{
+			OutError = FText::Format(LOCTEXT("NoPlayScript", "There's no play script called {0}. Play Scripts in Project Settings > Plugins > HVP Recorder has: {1}."),
+				FText::FromString(InPlayScript), PlayScripts.IsEmpty() ? LOCTEXT("NoPlayScripts", "none") : FText::FromString(FString::Join(PlayScripts, TEXT(", "))));
+			return false;
+		}
+		PlayScript = *Known;
 	}
 	FString Name = FPaths::MakeValidFileName(InName.TrimStartAndEnd(), TEXT('_')).Replace(TEXT(" "), TEXT("_"));
 	if (Name.IsEmpty())
@@ -392,7 +412,7 @@ bool FHVPCaptureLauncher::Launch(const FString& InName, float StopAfterSeconds, 
 
 	// The running editor's own executable, as a game: the same build, and the editor stays free.
 	const FString Exe = FPlatformProcess::ExecutablePath();
-	const FString Args = MakeCommandLine(Folder, Name, StopAfterSeconds);
+	const FString Args = MakeCommandLine(Folder, Name, StopAfterSeconds, PlayScript);
 	// The command line beside the take, to run it again by hand.
 	FFileHelper::SaveStringToFile(Quoted(Exe) + TEXT(" ") + Args + TEXT("\n"), *FPaths::Combine(Folder, CommandName));
 	uint32 ProcessId = 0;
@@ -408,6 +428,7 @@ bool FHVPCaptureLauncher::Launch(const FString& InName, float StopAfterSeconds, 
 
 	TSharedPtr<FHVPCapture> Capture = MakeShared<FHVPCapture>();
 	Capture->Name = FPaths::GetCleanFilename(Folder);
+	Capture->PlayScript = PlayScript;
 	Capture->Folder = Normalized(Folder);
 	Capture->File = FPaths::Combine(Capture->Folder, Name + TEXT(".mp4"));
 	Capture->Created = FDateTime::Now();
@@ -546,6 +567,7 @@ bool FHVPCaptureLauncher::ReadStatus(FHVPCapture& Capture) const
 	{
 		Capture.File = Normalized(File);
 	}
+	Json->TryGetStringField(TEXT("playScript"), Capture.PlayScript);
 	Json->TryGetStringField(TEXT("error"), Capture.Error);
 	Json->TryGetNumberField(TEXT("takeSeconds"), Capture.TakeSeconds);
 	Json->TryGetNumberField(TEXT("wallSeconds"), Capture.WallSeconds);

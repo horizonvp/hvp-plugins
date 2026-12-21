@@ -29,6 +29,21 @@ UHVPRecorderSettings::UHVPRecorderSettings()
 	OutputFolder.Path = TEXT("Saved/HVPRecorder");
 }
 
+TArray<FString> UHVPRecorderSettings::GetPlayScripts() const
+{
+	TArray<FString> Names;
+	for (const FString& PlayScript : PlayScripts)
+	{
+		// It goes on a command line in quotes.
+		const FString Name = PlayScript.Replace(TEXT("\""), TEXT("")).TrimStartAndEnd();
+		if (!Name.IsEmpty())
+		{
+			Names.AddUnique(Name);
+		}
+	}
+	return Names;
+}
+
 FString UHVPRecorderSettings::GetOutputFolder() const
 {
 	const FString Folder = HVPRecorderSettingsPaths::FromProject(OutputFolder.Path);

@@ -31,6 +31,10 @@
 		{
 			"Name": "HVPNameEntry",
 			"Enabled": true
+		},
+		{
+			"Name": "HVPRecorder",
+			"Enabled": true
 		}
 	],
 	"AdditionalPluginDirectories": [

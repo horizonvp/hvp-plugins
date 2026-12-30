@@ -7,6 +7,7 @@
 #include "Engine/GameEngine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
@@ -23,12 +24,17 @@
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Rendering/SlateRenderer.h"
+#include "RenderingThread.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Tickable.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Widgets/Colors/SColorBlock.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 namespace HVPRecorderSettings
 {
@@ -47,6 +53,13 @@ namespace HVPRecorderSettings
 	static TAutoConsoleVariable<bool> CVarKeepParts(
 		TEXT("hvp.Record.KeepParts"), false,
 		TEXT("Keep a take's video-only file, WAV and ffmpeg logs beside it."));
+	static TAutoConsoleVariable<bool> CVarWaitForShaders(
+		TEXT("hvp.Record.WaitForShaders"), true,
+		TEXT("Offline, in an editor build: a frame drawn while shaders were compiling (each part still waiting drawn with the default material, ")
+		TEXT("or not at all) is drawn again once they're done, and that drawing recorded. Costs speed: each frame is finished before the next starts."));
+
+	/** Redraws of one frame, at most, before it's recorded as it is: more shaders asked for each time would be a loop. */
+	constexpr int32 MaxShaderRedraws = 4;
 
 	int32 FPS()
 	{
@@ -136,6 +149,7 @@ void HVPRecorder::PrepareForLaunch()
 	CVarFFmpeg->Set(*Settings->GetFFmpeg(), ECVF_SetByProjectSetting);
 	CVarAudioOffsetMs->Set(Settings->AudioOffsetMs, ECVF_SetByProjectSetting);
 	CVarKeepParts->Set(Settings->bKeepParts, ECVF_SetByProjectSetting);
+	CVarWaitForShaders->Set(Settings->bWaitForShaders, ECVF_SetByProjectSetting);
 
 	const TCHAR* CommandLine = FCommandLine::Get();
 	int32 FromCommandLine = 0;
@@ -540,6 +554,7 @@ void UHVPRecorderSubsystem::EndFrame()
 	}
 	if (Take)
 	{
+		RedrawForShaders();
 		Take->Pump();
 	}
 	TickStatus();
@@ -552,6 +567,40 @@ void UHVPRecorderSubsystem::EndFrame()
 			Finish();
 		}
 	}
+}
+
+void UHVPRecorderSubsystem::RedrawForShaders()
+{
+#if WITH_EDITOR
+	// In an editor build a material's shaders for a kind of mesh are compiled when something first draws with it,
+	// and until they're in, the renderer draws that part with the default material (or, translucent, not at all).
+	// Nothing in the engine waits for them. Offline the clock is fixed, so waiting here costs only speed.
+	if (!bOffline || !GShaderCompilingManager || !HVPRecorderSettings::CVarWaitForShaders.GetValueOnGameThread())
+	{
+		return;
+	}
+	UGameEngine* GameEngine = Cast<UGameEngine>(GEngine);
+	const TSharedPtr<SWindow> Window = GameEngine ? GameEngine->GameViewportWindow.Pin() : nullptr;
+	if (!Window || !GameEngine->SceneViewport.IsValid() || !FSlateApplication::IsInitialized())
+	{
+		return;
+	}
+	// The frame is drawn and presented (and captured): whatever it lacked has been asked for by now.
+	FlushRenderingCommands();
+	for (int32 Redraw = 0; Redraw < HVPRecorderSettings::MaxShaderRedraws && GShaderCompilingManager->IsCompiling(); ++Redraw)
+	{
+		GShaderCompilingManager->FinishAllCompilation();
+		GShaderCompilingManager->ProcessAsyncResults(false, true);
+		// The same frame again (nothing has ticked), as the engine draws it: the scene, then the window, presented.
+		Take->RedoFrame();
+		{
+			FScopeLock Lock(FSlateApplication::Get().GetRenderer()->GetResourceCriticalSection());
+			GameEngine->SceneViewport->Draw(true);
+		}
+		FSlateApplication::Get().ForceRedrawWindow(Window.ToSharedRef());
+		FlushRenderingCommands();
+	}
+#endif
 }
 
 void UHVPRecorderSubsystem::DetectOffline()

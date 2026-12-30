@@ -119,6 +119,11 @@ private:
 	void BeginFrame();
 	/** After the frame is drawn and the audio device updated: mixes the frame's sound, hands frames to the encoder. */
 	void EndFrame();
+	/**
+	 * Offline, in an editor build (hvp.Record.WaitForShaders): once the frame's drawn, if shaders were still
+	 * compiling, finishes them and draws the frame again, and the take records that drawing instead.
+	 */
+	void RedrawForShaders();
 	/** Once the audio device exists: offline mode if it's the non-realtime renderer. */
 	void DetectOffline();
 	/** The command-line take's start and stop. */

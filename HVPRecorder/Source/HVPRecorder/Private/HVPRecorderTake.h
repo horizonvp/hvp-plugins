@@ -43,6 +43,11 @@ public:
 	void CaptureFrame();
 	/** Game thread, after the frame's audio device update and before its sound is mixed. */
 	void BeforeAudio();
+	/**
+	 * Game thread, once this frame has been drawn and read back, before drawing it again: the drawing read back is
+	 * dropped, and the next one is recorded in its place.
+	 */
+	void RedoFrame();
 	/** Game thread: hands frames that have been read back to the encoder, waiting if it's too far behind. */
 	void Pump();
 	/** Ends the take. True if the file was written. */
@@ -76,6 +81,10 @@ private:
 	int64 NextFrame = 0;
 	int64 FramesWritten = 0;
 	int64 FramesRepeated = 0;
+	/** Drawings of frame RedoIndex to drop as they're read back: those before its last (RedoFrame). */
+	int64 RedoIndex = -1;
+	int32 RedoDrops = 0;
+	int64 FramesRedrawn = 0;
 	/** The last frame written, to hold over a gap. */
 	TSharedPtr<TArray<FColor>, ESPMode::ThreadSafe> LastPixels;
 

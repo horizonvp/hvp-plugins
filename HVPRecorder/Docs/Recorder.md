@@ -42,6 +42,13 @@ both on one clock, the game's.
   engine's `FFrameGrabber`). The render thread waits for the readback rather than skip a frame,
   and the game waits for the encoder (ffmpeg, fed raw frames through a pipe) rather than queue
   frames without limit.
+- **No stand-in materials.** In an editor build, the shaders a material needs for a mesh are
+  compiled the first time something draws with it. Until they're in, the part draws with the
+  engine's default material (lit, so black in a scene without lights), or not at all if it's
+  translucent: a few frames of black shapes or missing glass. At the end of each frame the recorder
+  checks for shaders still compiling. If there are any, it waits for them and draws the frame again
+  (up to 4 times), and the take gets that drawing (`hvp.Record.WaitForShaders`). Cooked builds have
+  every shader already and never draw stand-ins.
 
 Without `-DeterministicAudio` a take is video only, still on the fixed clock while it records.
 The sound card's clock can't be lined up with frames.
@@ -294,6 +301,7 @@ switches override them. The Launch settings are what Window > HVP Recorder launc
 | Debug: Audio Offset | 0 ms | `hvp.Record.AudioOffsetMs` |
 | Take: Frame Rate | 30 | `hvp.Record.FPS`. A rate that divides 48000 keeps sounds on their frame's first sample. |
 | Take: Video Arguments | `-c:v libx264 -preset veryfast -crf 17 -pix_fmt yuv420p` | `hvp.Record.VideoArgs` |
+| Take: Wait For Shaders | on | `hvp.Record.WaitForShaders` |
 | Take: FFmpeg | (PATH) | `hvp.Record.FFmpeg` |
 | Launch: Output Folder | `Saved/HVPRecorder` | Where captures go, one folder each. Relative to the project. |
 | Launch: Map | (Game Default Map) | The map the game starts on. |
@@ -319,6 +327,7 @@ switches override them. The Launch settings are what Window > HVP Recorder launc
 | `hvp.Record.VideoArgs` | `-c:v libx264 -preset veryfast -crf 17 -pix_fmt yuv420p` | ffmpeg's video output options. |
 | `hvp.Record.AudioOffsetMs` | 0 | Moves the sound later (positive) or earlier when it's muxed in. |
 | `hvp.Record.MediaClock` | 2 | Offline, how movies are kept in step. 2: on the game's clock where the player allows it, else as 1. 1: the game is held to real time while a movie plays. 0: neither. |
+| `hvp.Record.WaitForShaders` | 1 | Offline, in an editor build: a frame drawn while shaders were compiling is drawn again once they're in, and that drawing recorded (see "How it stays in sync"). 0: frames are recorded as first drawn. |
 | `hvp.Record.KeepParts` | 0 | Keep the video-only file, the WAV and ffmpeg's logs beside the take. |
 
 **Console commands, in the game:** `HVPRecord.Start [file]`, `HVPRecord.Stop`,
@@ -346,6 +355,9 @@ commands.
 - It records the main submix: everything audible, as heard.
 - Frames are read back as each is presented, with a GPU sync per frame. It's simple and drops
   nothing, but it costs speed. A 1600x900 take records at about 85 fps on the development machine.
+- Wait For Shaders finishes each frame's drawing before the next frame starts, so the game and its
+  render thread no longer overlap. In LenovoXIQ that made a take about 40% slower to record. Turn it
+  off for a project whose takes show no stand-in materials.
 - `hvp.Record.FPS` sizes the mixer's buffers at launch. Changing it mid-session gives the sawtooth
   back.
 - At frame rates that aren't a whole number of samples at 48 kHz (144 fps, for example), the
@@ -366,5 +378,7 @@ stops the take through the subsystem, times its waits with Get Clock Seconds, an
 the frame the state change was logged in.
 
 The full spelling-hub flow (105 s of gameplay at 1600x900) recorded in about 26 s of wall time,
-startup included. Its states landed within 0.15 s of an on-screen take of the same flow, so the
+startup included, before Wait For Shaders. With it, the Identification flow (107 s) records in about
+56 s rather than 40, and about 20 of its frames are drawn again: the office's parts and people the
+first time each draws with its exit material. Its states landed within 0.15 s of an on-screen take of the same flow, so the
 game paces the same on the fixed clock.

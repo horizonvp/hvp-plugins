@@ -119,6 +119,19 @@ void FHVPRecorderTake::CaptureFrame()
 	Grabber->CaptureThisFrame(Payload);
 }
 
+void FHVPRecorderTake::RedoFrame()
+{
+	const int64 Index = int64(GFrameCounter - FirstFrame);
+	if (Index != RedoIndex)
+	{
+		RedoIndex = Index;
+		RedoDrops = 0;
+		++FramesRedrawn;
+	}
+	++RedoDrops;
+	CaptureFrame();
+}
+
 void FHVPRecorderTake::BeforeAudio()
 {
 	if (!Settings.bAudio || bAudioStarted)
@@ -152,6 +165,12 @@ void FHVPRecorderTake::Pump()
 		const int64 Index = Payload ? Payload->Index : NextFrame;
 		if (Index < NextFrame || Frame.ColorBuffer.Num() != Size.X * Size.Y)
 		{
+			continue;
+		}
+		// Drawn again (RedoFrame): the drawings come back in order, so the earlier ones come first.
+		if (Index == RedoIndex && RedoDrops > 0)
+		{
+			--RedoDrops;
 			continue;
 		}
 		// A gap: hold the last frame over it rather than let everything after it run early.
@@ -265,9 +284,10 @@ bool FHVPRecorderTake::Finish()
 	}
 	if (bOk)
 	{
-		UE_LOG(LogHVPRecorder, Display, TEXT("Wrote %s: %lld frames (%.2f s at %d fps)%s%s"), *Settings.File, FramesWritten,
+		UE_LOG(LogHVPRecorder, Display, TEXT("Wrote %s: %lld frames (%.2f s at %d fps)%s%s%s"), *Settings.File, FramesWritten,
 			double(FramesWritten) / Settings.FPS, Settings.FPS, bHaveAudio ? TEXT(", with sound") : TEXT(", no sound"),
-			FramesRepeated ? *FString::Printf(TEXT(", %lld repeated over gaps"), FramesRepeated) : TEXT(""));
+			FramesRepeated ? *FString::Printf(TEXT(", %lld repeated over gaps"), FramesRepeated) : TEXT(""),
+			FramesRedrawn ? *FString::Printf(TEXT(", %lld drawn again once their shaders were in"), FramesRedrawn) : TEXT(""));
 	}
 	return bOk;
 }

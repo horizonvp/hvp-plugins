@@ -49,6 +49,14 @@ public:
 	UPROPERTY(config, EditAnywhere, Category = "Take")
 	FString VideoArguments = TEXT("-c:v libx264 -preset veryfast -crf 17 -pix_fmt yuv420p");
 
+	/**
+	 * Offline, in an editor build (the editor's -game): a frame drawn while shaders were still compiling, its parts
+	 * that were waiting drawn with the default material (or not at all), is drawn again once they're in, and that's
+	 * the one recorded (hvp.Record.WaitForShaders). Each frame is finished before the next starts, which costs speed.
+	 */
+	UPROPERTY(config, EditAnywhere, Category = "Take")
+	bool bWaitForShaders = true;
+
 	/** ffmpeg.exe to encode with (hvp.Record.FFmpeg). Empty: the first one on the PATH. */
 	UPROPERTY(config, EditAnywhere, Category = "Take", meta = (FilePathFilter = "exe"))
 	FFilePath FFmpeg;
